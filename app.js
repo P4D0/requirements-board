@@ -8,7 +8,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import {Markdown} from '@tiptap/markdown'
 const extensions=[StarterKit.configure({link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,TaskList,TaskItem.extend({
- addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\]$/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
+ addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\] $/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
 }).configure({nested:true}),Markdown.configure({markedOptions:{breaks:true}})]
 const $=id=>document.getElementById(id)
 import {header,normalize,paintTag} from './fields.js'

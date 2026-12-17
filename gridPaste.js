@@ -6,7 +6,7 @@ export function markdownTasks(text){
  return text.replace(/\r\n?/g,'\n').split('\n').map(line=>{
   const marker=line.match(/^\s*(```|~~~)/)?.[1]
   if(marker){fence=fence===marker?'':fence||marker;return line}
-  return fence?line:line.replace(/^([ \t]*)(?:[-*+] )?\[([ xX]?)\](?!\()[ \t]*/,(_,indent,x)=>indent+'- ['+(x.toLowerCase()||' ')+'] ')
+  return fence?line:line.replace(/^([ \t]*)(?:[-*+] )?\[([ xX]?)\] [ \t]*/,(_,indent,x)=>indent+'- ['+(x.toLowerCase()||' ')+'] ')
  }).join('\n')
 }
 
@@ -50,7 +50,7 @@ function tableRows(table){
  }
  return grid.filter(r=>r.length)
 }
-const mdBlock=/^\s*(?:\d+[.)]\s|[-+*]\s|\[[ xX]?\]|#{1,6}\s|>|~~~|```)/m
+const mdBlock=/^\s*(?:\d+[.)]\s|[-+*]\s|\[[ xX]?\] |#{1,6}\s|>|~~~|```)/m
 const mdInline=/\*\*|__|~~|\[[^\]]+\]\(|`|(?:^|\s)\*[^*]+\*/
 export function readGrid(data,mode,selected=false){
  if(mode==='single')return null
