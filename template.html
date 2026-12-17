@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>需求管理 · Requirements Board</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8fb;color:#202839;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--blue:#465fdd;--line:#e6e9ef}
+main{max-width:1800px;margin:auto;padding:24px 3vw 0}
+header,nav,.flex,button,.group,.brand{display:flex;align-items:center;gap:9px}
+header,nav{flex-wrap:wrap}header{margin-bottom:24px}h1{font-size:23px;margin:0;letter-spacing:.4px}.brand{background:var(--blue);color:white;border-radius:10px;padding:9px}.grow{flex:1}
+button,input,select{font:inherit;color:inherit}button,select,.search{background:white;border:1px solid #dfe3ec;border-radius:7px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+button:hover,select:hover{background:#f1f4fb}button.primary{background:var(--blue);color:white;border-color:var(--blue)}button.primary:hover{background:#354bc4}
+small,.muted,time,.num{font-size:13px;color:#798397}.search{display:flex;align-items:center;gap:6px;width:215px;color:#8892a4;cursor:text}
+input{min-width:0;width:100%;border:0;outline:0;background:transparent}.search:focus-within,.cell:focus-within{box-shadow:inset 0 0 0 1.5px var(--blue)}
+nav{margin-bottom:14px}.plain{border:none;background:transparent;color:#637087;padding:5px 7px}
+.scroll{overflow:auto;max-height:calc(100vh - 196px);min-height:300px;padding-bottom:12px}
+.grid{display:grid;grid-template-columns:44px minmax(230px,1.18fr) 95px 153px minmax(250px,1.7fr) 154px 154px 38px;min-width:1120px;align-items:stretch}
+.head,section{border:1px solid #dee3eb;background:white;border-radius:10px;min-width:1122px;overflow:hidden}
+.head{position:sticky;top:0;z-index:3;background:#eff2f8;font-size:13px;font-weight:500;color:#546074}
+section{margin-top:12px}.group{height:42px;padding:0 14px;cursor:pointer;font-weight:600}.group:hover,.row:hover{background:#f9faff}
+.row{border-top:1px solid var(--line)}.cell{display:flex;align-items:center;gap:7px;padding:8px 12px;border-left:1px solid var(--line);min-width:0}
+.row .cell{min-height:43px}.num{display:grid;place-items:center}.tag{border:none;border-radius:5px;padding:3px 9px;font-size:13px;font-weight:500;max-width:100%;text-overflow:ellipsis}
+select.tag{appearance:none;field-sizing:content;cursor:pointer}.s0{background:#fff0da;color:#995813}.s1{background:#ffe5de;color:#a34a35}.s2{background:#eee7ff;color:#7852b1}.s3{background:#d9f4ec;color:#147363}.s4{background:#e1ecff;color:#285fad}.s5{background:#e1f4d9;color:#427531}.s6,.blank,.p3{background:#f0f2f6;color:#788299}.p0{background:#354159;color:white}.p1{background:#d9dfeb;color:#344059}.p2{background:#eef1f7;color:#536079}
+.add{width:100%;border:0;border-radius:0;border-top:1px solid var(--line);color:#77839a;font-size:13px;padding:7px 14px}
+.del{opacity:0}.row:hover .del,.del:focus{opacity:1;color:#b83a3a}
+.note{display:block;padding:0;overflow-wrap:anywhere;cursor:text}.tiptap{outline:none;min-height:42px;padding:10px 12px}
+p,ol,ul{margin:0}ol,ul{padding-left:24px}ol li::marker{color:var(--blue)}ul[data-type=taskList]{list-style:none;padding:0}li[data-checked]{display:flex;gap:7px}li[data-checked]>label{display:flex}li>div{min-width:0;flex:1}input[type=checkbox]{accent-color:var(--blue);width:15px;height:15px;margin:4px 0 0;cursor:pointer}li[data-checked=true]>div>p{text-decoration:line-through;color:#8b93a3}
+.note.empty:hover:not(:focus-within) .tiptap:before{content:'点击填写详情';color:#abb3c2;float:left;pointer-events:none;font-size:13px}
+.name{width:100%;resize:none;border:none;outline:none;background:transparent;font:inherit;field-sizing:content;min-height:22px;padding:0}
+footer{padding:12px 0;color:#77839a;font-size:13px}kbd{border:1px solid #dce1eb;background:white;border-radius:4px;padding:1px 5px}
+#toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#23304a;color:white;padding:9px 17px;border-radius:8px;z-index:5}
+@media(max-width:850px){main{padding:15px}.scroll{max-height:65vh}.del{opacity:1}.search{width:155px}}
+.tiptap ol ol{list-style-type:lower-alpha}.tiptap ol ol ol{list-style-type:lower-roman}.tiptap ol[type="1"]{list-style-type:decimal}.tiptap ol[type="a"]{list-style-type:lower-alpha}.tiptap ol[type="i"]{list-style-type:lower-roman}
+.tiptap table{border-collapse:collapse;min-width:100%}.tiptap td,.tiptap th{border:1px solid #d6dce5;padding:4px;vertical-align:top;min-width:85px}.note{overflow:auto}.tiptap mark{background:#fff7a8}.tiptap a{color:#3956c9;text-decoration:underline}.row:has(.note li)>.cell:not(.note){align-items:flex-start}.tiptap p:has(br:only){min-height:1em}
+.grid{grid-template-columns:var(--tracks);min-width:0}.head,section{min-width:var(--width);overflow:clip}
+.head button{border:0;border-radius:0;border-left:1px solid #dfe4ef;background:#eff2f8;justify-content:space-between;min-width:0}
+.head button:hover{background:#e1e7f8;color:var(--blue)}.head button span{overflow:hidden;text-overflow:ellipsis}.head button:after{content:'⌄';opacity:.65}
+.head #newField{position:sticky;right:0;justify-content:center;font-size:19px;color:var(--blue);padding:0}.head #newField:after{content:none}
+.group,.add{position:sticky;left:0;width:fit-content}.group .tag{max-width:60vw}.add{width:100%;text-align:left}.row input[type=datetime-local]{font-size:13px}
+dialog{width:min(410px,92vw);border:1px solid #dee3eb;border-radius:15px;padding:24px;color:inherit;box-shadow:0 16px 60px #14234a22}
+dialog::backdrop{background:#14234a40}dialog h2{margin:0 0 16px;font-size:18px}
+dialog label{display:block;margin-bottom:14px}dialog input,dialog select{display:block;border:1px solid #dfe3ec;border-radius:7px;padding:8px 10px;margin:5px 0;width:100%}
+dialog input:focus{border-color:var(--blue)}#options{max-height:34vh;overflow:auto}#fieldError{color:#bb3030;margin:10px 0}#moreOption{color:var(--blue)}
+.add{width:fit-content;min-width:145px}.head #newField{z-index:2}
+@media(min-width:760px){
+.grid>:nth-child(2){position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--line)}
+.row>:nth-child(2){background:white}.row:hover>:nth-child(2){background:#f9faff}
+}
+button:disabled{opacity:.45;cursor:default}
+</style>
+<main>
+<header><span class="brand"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 9h20M9 9v12M2 15h20"/></svg></span><h1>需求管理</h1><span class="muted" id="total"></span><span class="grow"></span><small id="saved"></small><button id="backup">导出备份</button><button id="restore">导入</button><input type="file" hidden id="file" accept=".json"><button class="primary" id="create">＋ 新建需求</button></header>
+<nav><label class="search"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" placeholder="搜索所有列"></label><button id="undo" title="撤销 Ctrl+Z / ⌘Z" disabled>↶ 撤销</button><button id="redo" title="重做 Ctrl+Shift+Z / ⌘⇧Z" disabled>↷ 重做</button><span class="grow"></span>
+<select id="group" aria-label="分组字段"><option value="s">按进度分组</option><option value="p">按优先级分组</option><option value="">不分组</option></select>
+<button id="reverse"></button><button class="plain" id="collapse">折叠全部</button><button class="plain" id="expand">展开全部</button></nav>
+<div class="scroll"><div class="grid head" id="head"></div><div id="list"></div></div>
+<footer>详情支持直接粘贴富文本。输入 <kbd>1.</kbd> 加空格开始编号，输入 <kbd>[]</kbd> 创建待办。回车继续，空行再按回车退出列表。</footer>
+</main>
+<dialog id="fieldDialog">
+<form id="fieldForm">
+<h2 id="fieldHeading"></h2>
+<label>列标题<input id="fieldTitle" required maxlength="60" placeholder="例如：负责人"></label>
+<label>列类型<select id="fieldType"><option value="text">文字</option><option value="select">单选</option><option value="time">时间</option></select></label>
+<div id="optionBox">选项<div id="options"></div><button type="button" id="moreOption" class="plain">＋ 添加选项</button></div>
+<div id="fieldError" role="alert"></div>
+<div class="flex"><span class="grow"></span><button type="button" id="cancelField">取消</button><button class="primary">保存</button></div>
+</form></dialog><div hidden id="toast" role="status"></div>
+<script>/*BUNDLE*/</script></html>

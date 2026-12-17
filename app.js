@@ -1,0 +1,239 @@
+import {extras,htmlPaste} from './rich.js'
+import {Editor,wrappingInputRule} from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import TaskItem from '@tiptap/extension-task-item'
+import TaskList from '@tiptap/extension-task-list'
+import {Markdown} from '@tiptap/markdown'
+const extensions=[StarterKit.configure({link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,TaskList,TaskItem.extend({
+ addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\]$/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
+}).configure({nested:true}),Markdown]
+const $=id=>document.getElementById(id)
+import {header,normalize} from './fields.js'
+let choices={}
+let state,version,editors=[],folded=new Set(),timer,busy=false,dirty=false,conflict=false
+function toast(msg){$('toast').hidden=false;$('toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2400)}
+// Snapshots stay in memory for this page. SQLite receives only the current state.
+const past=[],future=[]
+let current,lastInput,lastTime=0
+function historyButtons(){
+ $('undo').disabled=!past.length
+ $('redo').disabled=!future.length
+}
+function save(source){
+ const next=JSON.stringify(state)
+ if(next===current)return
+ const time=performance.now()
+ if(!source||source!==lastInput||time-lastTime>900){
+  past.push(current)
+  while(past.length>1&&(past.length>100||past.reduce((sum,s)=>sum+s.length,0)>24000000))past.shift()
+ }
+ lastInput=source;lastTime=time
+ current=next;future.length=0
+ historyButtons()
+ persist()
+}
+function travel(redo){
+ const from=redo?future:past,to=redo?past:future
+ if(!from.length){toast(redo?'没有可重做的操作':'没有可撤销的操作');return}
+ const active=document.activeElement
+ const focus=active.closest('.row')?.dataset.pos
+ const col=active.closest('.cell')
+ const index=col?[...col.parentElement.children].indexOf(col):-1
+ const before=state
+ to.push(current)
+ current=from.pop()
+ state=JSON.parse(current)
+ lastInput=null
+ if(before.group!==state.group)folded.clear()
+ const changed=state.rows.findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(before.rows[i]))
+ const sameShape=before.rows.length===state.rows.length&&before.columns.length===state.columns.length
+ const target=sameShape?state.rows[changed]:null
+ if(target)folded.delete(target[state.group])
+ historyButtons()
+ draw(target)
+ if(target&&Number(focus)===changed&&index>=0){
+  const cell=document.querySelector('.row[data-pos="'+changed+'"]')?.children[index]
+  const input=cell?.querySelector('textarea,.tiptap,input[type=datetime-local]')
+  if(input?.classList.contains('tiptap')){
+   editors.find(e=>e.view.dom===input)?.commands.focus('end',{scrollIntoView:false})
+  }else if(input){
+   input.focus({preventScroll:true})
+   if(input.tagName==='TEXTAREA')input.setSelectionRange(input.value.length,input.value.length)
+  }
+ }
+ persist()
+ toast(redo?'已重做':'已撤销')
+}
+$('undo').onclick=()=>travel(false)
+$('redo').onclick=()=>travel(true)
+for(const event of ['pointerdown','focusin','paste','cut','drop','change'])document.addEventListener(event,()=>{lastInput=null},true)
+document.addEventListener('beforeinput',e=>{
+ if(['insertFromPaste','insertFromDrop','deleteByCut'].includes(e.inputType)){
+  lastInput=null
+  setTimeout(()=>{lastInput=null},0)
+ }
+},true)
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.keyCode===229||e.altKey||$('fieldDialog').open||e.target===$('query')||!current)return
+ if(!(e.ctrlKey||e.metaKey)){
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','Enter','Tab'].includes(e.key))lastInput=null
+  return
+ }
+ const key=e.key.toLowerCase()
+ if(key!=='z'&&key!=='y')return
+ e.preventDefault();e.stopImmediatePropagation()
+ travel(key==='y'||e.shiftKey)
+},true)
+async function persist(){
+ dirty=true
+ if(busy||conflict)return
+ busy=true
+ $('saved').textContent='保存中…'
+ try{
+  while(dirty){
+   dirty=false
+   const r=await fetch('/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,version})})
+   if(!r.ok){conflict=r.status===409;throw Error()}
+   version=(await r.json()).version
+  }
+  $('saved').textContent='✓ 已保存到本机 SQLite'
+ }catch{
+  dirty=true
+  $('saved').textContent=conflict?'其他页面已修改，请导出备份后刷新':'未保存，请点击重试或导出备份'
+ }finally{busy=false}
+}
+$('saved').onclick=()=>{if(dirty)persist()}
+window.onbeforeunload=e=>{if(dirty||busy){e.preventDefault();e.returnValue=true}}
+async function start(){
+ document.querySelector('main').inert=true
+ try{
+  const r=await fetch('/state',{cache:'no-store'})
+  if(!r.ok)throw Error()
+  ;({state,version}=await r.json())
+  normalize(state)
+  current=JSON.stringify(state)
+  historyButtons()
+  draw()
+  $('saved').textContent='✓ 已保存到本机 SQLite'
+  document.querySelector('main').inert=false
+ }catch{$('saved').textContent='读取本地数据库失败，请刷新'}
+}
+function now(){return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())}
+function el(parent,tag,cls='',text=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n}
+function add(field,value){
+ const r={name:'',s:choices.s[0],p:'',note:'',updated:now(),created:now()}
+ for(const c of state.columns.slice(6))r[c.id]=''
+ if(field)r[field]=value
+ state.rows.push(r);$('query').value='';folded.delete(r[state.group]);save();draw(r,true)
+}
+function tag(f,v){return 'tag '+(v?(f==='p'?'p'+Math.min(3,choices[f].indexOf(v)):'s'+choices[f].indexOf(v)%7):'blank')}
+function row(parent,r,i){
+ const line=el(parent,'div','grid row')
+ line.dataset.pos=state.rows.indexOf(r)
+ el(line,'div','num',i+1)
+ const cell=()=>el(line,'div','cell')
+ const name=el(cell(),'textarea','name');name.rows=1;name.placeholder='输入需求名称';name.value=r.name
+ name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();name.blur()}}
+ name.oninput=()=>{r.name=name.value;touch(name)}
+ function selectCell(f){
+  r[f]??=''
+  const sel=el(cell(),'select',tag(f,r[f]));sel.ariaLabel=state.columns.find(c=>c.id===f).title
+  for(const v of choices[f])sel.add(new Option(v||'未设置',v))
+  sel.value=r[f]
+  sel.onchange=()=>{
+   r[f]=sel.value;sel.className=tag(f,r[f]);touch()
+   if(state.group===f){folded.delete(r[f]);draw(r);toast('已移至「'+(r[f]||'未设置')+'」')}
+  }
+ }
+ selectCell('p');selectCell('s')
+ const note=el(line,'div','cell note')
+ const updated=el(line,'time','cell',r.updated);el(line,'time','cell',r.created)
+ function touch(source){updated.textContent=r.updated=now();save(source)}
+ for(const c of state.columns.slice(6)){
+  const f=c.id
+  if(c.type==='select')selectCell(f)
+  else if(c.type==='time'){
+   const input=el(cell(),'input')
+   input.type='datetime-local';input.ariaLabel=c.title;input.value=r[f]||''
+   input.oninput=()=>{if(!input.validity.badInput){r[f]=input.value;touch(input)}}
+  }else richCell(el(line,'div','cell note'),f,f+'_rich')
+ }
+ const del=el(line,'button','plain del','×');del.title='删除需求'
+ del.onclick=()=>{if(confirm('删除「'+(r.name||'未命名需求')+'」？')){state.rows.splice(state.rows.indexOf(r),1);save();draw()}}
+ richCell(note,'note','rich')
+ function richCell(note,key,rich){
+ const editor=new Editor({element:note,extensions,content:r[rich]||r[key]||'',contentType:r[rich]?'json':'markdown',
+ editorProps:{handlePaste(view,event){
+  setTimeout(()=>{lastInput=null},0)
+  const html=event.clipboardData.getData('text/html')
+  if(html){
+   const clean=htmlPaste(html)
+   if(clean.trim())return editor.commands.insertContent(clean,{contentType:'html'})
+  }
+  const t=event.clipboardData.getData('text/plain')
+  if(!t)return false
+  const md=t.replace(/^(\s*)(?:- )?\[([ xX]?)\]\s*/gm,(_,indent,x)=>indent+'- ['+(x.toLowerCase()||' ')+'] ')
+  return editor.commands.insertContent(md,{contentType:'markdown'})
+ }},
+ onUpdate:({editor})=>{r[rich]=editor.getJSON();r[key]=editor.getText();note.classList.toggle('empty',editor.isEmpty);touch(editor)}})
+ note.classList.toggle('empty',editor.isEmpty);editors.push(editor)
+ }
+ return name
+}
+function draw(target,focus=false){
+ choices=Object.fromEntries(state.columns.filter(c=>c.type==='select').map(c=>[c.id,[...c.options,'']]))
+ header(state,added=>{
+  folded.clear();save();draw()
+  if(added){const sc=$('head').parentElement;sc.scrollLeft=sc.scrollWidth}
+ })
+ editors.forEach(e=>e.destroy());editors=[]
+ const field=state.group,q=$('query').value.trim().toLowerCase()
+ const rows=state.rows.filter(r=>state.columns.map(c=>r[c.id]).join(' ').toLowerCase().includes(q))
+ $('total').textContent=(q?rows.length+' / ':'')+state.rows.length+' 条需求'
+ $('group').value=field;$('reverse').textContent=state.reverse?'↓ 选项倒序':'↑ 选项顺序'
+ for(const id of ['collapse','expand','reverse'])$(id).disabled=!field
+ const list=$('list');list.replaceChildren()
+ let dest
+ const keys=field?[...choices[field]]:['']
+ if(state.reverse)keys.reverse()
+ for(const v of keys){
+  const items=rows.filter(r=>!field||r[field]===v)
+  if(!items.length)continue
+  const box=el(list,'section')
+  if(field){
+   const h=el(box,'div','group');h.tabIndex=0;h.role='button'
+   el(h,'span','muted',folded.has(v)?'▸':'▾');el(h,'span',tag(field,v),v||'未设置');el(h,'span','muted',items.length+' 条')
+   h.onclick=()=>{folded.has(v)?folded.delete(v):folded.add(v);draw()}
+   h.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();h.click()}}
+   if(folded.has(v))continue
+  }
+  items.forEach((r,i)=>{const input=row(box,r,i);if(r===target)dest=input})
+  el(box,'button','add','＋  添加需求').onclick=()=>add(field,v)
+ }
+ if(!rows.length)el(list,'section','group',q?'没有匹配的需求':'点击「新建需求」开始记录')
+ if(dest){const sc=$('head').parentElement
+  const x=sc.scrollLeft
+  dest.scrollIntoView({block:'center',container:'nearest',inline:'nearest'})
+  sc.scrollLeft=focus?0:x
+  if(focus)dest.focus();else dest.closest('.row').animate([{background:'#e2eaff'},{background:'white'}],1200)}
+}
+$('create').onclick=()=>add()
+$('query').oninput=()=>draw()
+$('group').onchange=e=>{state.group=e.target.value;folded.clear();save();draw()}
+$('reverse').onclick=()=>{state.reverse=!state.reverse;save();draw()}
+$('collapse').onclick=()=>{folded=new Set(choices[state.group]);draw()}
+$('expand').onclick=()=>{folded.clear();draw()}
+$('backup').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='需求管理-'+now().replace(/\D/g,'')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+$('restore').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+  const data=JSON.parse(await f.text())
+  normalize(data)
+  if(confirm('用备份中的 '+data.rows.length+' 条需求替换当前表格？')){state=data;folded.clear();$('query').value='';save();draw()}
+ }catch{toast('无法导入，请选择本表导出的 JSON 备份')}
+}
+start()

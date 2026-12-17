@@ -1,0 +1,13 @@
+data/
+node_modules/
+__pycache__/
+*.sqlite*
+*.db
+*.log
+*.pyc
+.DS_Store
+.env*
+*.json
+!seed.json
+!package.json
+!package-lock.json
