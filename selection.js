@@ -4,8 +4,18 @@ export function gridSelection(list,bar,changed){
  let drag,frame,selected=[]
  const scroll=list.parentElement
  list.tabIndex=-1
+ // Native paste shortcuts need an editable focus target even outside a text editor.
+ const proxy=document.createElement('textarea')
+ proxy.tabIndex=-1;proxy.className='clipboardTarget'
+ proxy.setAttribute('aria-label','表格选区')
+ proxy.onbeforeinput=e=>e.preventDefault()
+ function focus(){
+  if(!list.contains(proxy))list.append(proxy)
+  proxy.focus({preventScroll:true})
+ }
  function clear(){
   if(!selected.length)return
+  proxy.remove()
   for(const cell of selected)cell.classList.remove('picked')
   selected=[]
   changed()
@@ -65,7 +75,7 @@ export function gridSelection(list,bar,changed){
   }
   if(!d.last){
    list.classList.add('picking')
-   list.focus({preventScroll:true})
+   focus()
   }
   window.getSelection()?.removeAllRanges()
   const target=cell||d.last||d.cell
@@ -92,5 +102,5 @@ export function gridSelection(list,bar,changed){
  document.addEventListener('mouseup',stop,true)
  window.addEventListener('blur',stop)
  list.addEventListener('keydown',e=>{if(e.key==='Escape')clear()})
- return {get cells(){return selected},clear,select}
+ return {get cells(){return selected},clear,select,focus}
 }

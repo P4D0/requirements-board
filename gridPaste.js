@@ -45,14 +45,14 @@ function tableRows(table){
   for(const cell of row.cells){
    while(line[j]!==undefined)j++
    if(cell.rowSpan>1||cell.colSpan>1||cell.rowSpan===0)throw Error('请先取消合并单元格，再批量粘贴')
-   line[j++]={text:cellText(cell),html:cell.innerHTML,style:cell.style,original:table.hasAttribute('data-board')}
+   line[j++]={timestamp:cell.dataset.timestamp,text:cellText(cell),html:cell.innerHTML,style:cell.style,original:table.hasAttribute('data-board')}
   }
  }
  return grid.filter(r=>r.length)
 }
 const mdBlock=/^\s*(?:\d+[.)]\s|[-+*]\s|\[[ xX]?\]|#{1,6}\s|>|~~~|```)/m
 const mdInline=/\*\*|__|~~|\[[^\]]+\]\(|`|(?:^|\s)\*[^*]+\*/
-export function readGrid(data,mode){
+export function readGrid(data,mode,selected=false){
  if(mode==='single')return null
  const html=data.getData('text/html')
  const text=data.getData('text/plain').replace(/\r\n?/g,'\n')
@@ -61,6 +61,7 @@ export function readGrid(data,mode){
  const table=temp.content.querySelector('table')
  if(table){
   const rows=tableRows(table)
+  if(selected&&rows.length)return rows
   if(rows.length===1&&rows[0].length===1&&mode==='auto'&&/^https?:\/\/\S+$/i.test(text.trim()))return null
   if(rows.length>1||rows[0]?.length>1||table.hasAttribute('data-board'))return rows
   return null
@@ -82,7 +83,7 @@ export function readGrid(data,mode){
  if(mdBlock.test(text)||temp.content.querySelector('ol,ul,li,blockquote,pre,mark,a,strong,b,[data-slate-string]'))return null
  return cells
 }
-const richId=id=>id==='name'?'c_name_rich':id==='note'?'rich':id+'_rich'
+export const richId=id=>id==='name'?'c_name_rich':id==='note'?'rich':id+'_rich'
 // Keep inline styles from spreadsheet spans when the same cell contains Markdown.
 function restoreInlineStyles(editor,html,source){
  const md=editor.getJSON()
@@ -144,13 +145,13 @@ function dateValue(text){
  input.value=y+'-'+month+'-'+d+'T'+h+':'+min+':'+sec
  return input.value||null
 }
-export function applyGrid(state,grid,start,positions,extensions,stamp){
+export function applyGrid(state,grid,start,positions,extensions,stamp,bounded=false){
  // Mutate only a draft. Group membership may change during the paste.
  const next=structuredClone(state)
  // System timestamps form a boundary. Keep the pasted rectangle contiguous.
  const columns=[]
  for(const col of next.columns.slice(start)){
-  if(['updated','created'].includes(col.id))break
+  if(!bounded&&['updated','created'].includes(col.id))break
   columns.push(col)
  }
  const width=Math.max(...grid.map(line=>line.length))
@@ -175,6 +176,7 @@ export function applyGrid(state,grid,start,positions,extensions,stamp){
    }
    for(const [j,cell] of line.entries()){
     const col=columns[j],id=col.id,t=cell.text.trim()
+    if(id==='updated'||id==='created')continue
     if(col.type==='select'){
      if(t&&!col.options.includes(t))col.options.push(t)
      row[id]=t

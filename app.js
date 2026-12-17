@@ -1,5 +1,5 @@
 import {gridSelection} from './selection.js'
-import {readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
+import {richId,readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
 import {extras,htmlPaste} from './rich.js'
 import {Editor,wrappingInputRule} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -31,6 +31,7 @@ const formats={
 }
 const cells=gridSelection($('list'),formatBar,()=>{
  const count=cells.cells.length
+ $('cellTools').hidden=!count
  $('pickCount').textContent=count?'已选 '+count+' 格':''
  updateFormatBar(null)
 })
@@ -61,11 +62,14 @@ function formatCells(key,apply,on){
  }finally{temp.destroy()}
  save();draw()
  cells.select(document.querySelector(a),document.querySelector(b))
- $('list').focus({preventScroll:true})
+ cells.focus()
 }
-$('list').addEventListener('copy',e=>{
- if(!cells.cells.length)return
- e.preventDefault()
+function selectionShape(){
+ const selected=cells.cells
+ const height=new Set(selected.map(c=>c.parentElement)).size
+ return {height,width:selected.length/height}
+}
+function rangeData(){
  const table=document.createElement('table'),lines=[]
  table.dataset.board='1'
  let prev,tr
@@ -74,19 +78,89 @@ $('list').addEventListener('copy',e=>{
   if(prev!==cell.parentElement){prev=cell.parentElement;tr=table.insertRow();lines.push([])}
   const ed=byNode.get(cell.querySelector('.tiptap')),td=tr.insertCell()
   let value=state.rows[prev.dataset.pos][cell.dataset.field]||''
+  if(cell.tagName==='TIME')td.dataset.timestamp=cell.dataset.field
   if(ed){td.innerHTML=ed.getHTML();value=ed.getMarkdown()}
   else td.textContent=value
   lines.at(-1).push(/[\t\r\n"]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value)
  }
- e.clipboardData.setData('text/html',table.outerHTML)
- e.clipboardData.setData('text/plain',lines.map(line=>line.join('\t')).join('\n'))
+ return {'text/html':table.outerHTML,'text/plain':lines.map(line=>line.join('\t')).join('\n')}
+}
+function clearRange(cut=false){
+ const selected=cells.cells
+ if(!selected.length)return
+ const writable=selected.filter(c=>c.tagName!=='TIME')
+ if(!writable.length){toast('自动时间列只读');return}
+ const stamp=now()
+ for(const cell of writable){
+  const row=state.rows[cell.parentElement.dataset.pos],id=cell.dataset.field
+  if(!row[id]&&!row[richId(id)])continue
+  row[id]=''
+  if(cell.classList.contains('note'))delete row[richId(id)]
+  row.updated=stamp
+ }
+ lastInput=null
+ save();draw()
+ toast((cut?'已剪切 ':'已清空 ')+writable.length+' 格'+(writable.length<selected.length?'，已跳过自动时间列':'')+' · 可撤销')
+}
+async function rangeAction(action){
+ const selection=cells.cells,revision=current
+ if(!selection.length)return
+ if(action==='clear'){clearRange();return}
+ if(action==='cut'&&selection.every(c=>c.tagName==='TIME')){toast('自动时间列只读');return}
+ try{
+  if(action==='paste'){
+   const [item]=await navigator.clipboard.read()
+   const data=new DataTransfer()
+   for(const type of ['text/plain','text/html']){
+    if(item?.types.includes(type))data.setData(type,await (await item.getType(type)).text())
+   }
+   if(selection!==cells.cells||revision!==current)return
+   if(!data.types.length){toast('剪贴板中没有可粘贴的文字或表格');return}
+   $('list').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}))
+  }else{
+   const data=rangeData()
+   const item=new ClipboardItem(Object.fromEntries(Object.entries(data).map(([type,text])=>[type,new Blob([text],{type})])))
+   await navigator.clipboard.write([item])
+   if(action==='cut'&&selection===cells.cells&&revision===current)clearRange(true)
+   else toast('已复制 '+selection.length+' 格')
+  }
+ }catch{toast(action==='paste'?'无法读取剪贴板，请用 ⌘V 或 Ctrl+V':'无法写入剪贴板，原内容已保留')}
+}
+for(const [id,title] of Object.entries({copy:'复制',cut:'剪切',paste:'粘贴',clear:'清空'})){
+ const btn=document.createElement('button')
+ btn.type='button';btn.dataset.action=id;btn.textContent=title
+ btn.onmousedown=e=>e.preventDefault()
+ btn.onclick=()=>rangeAction(id)
+ $('cellTools').append(btn)
+}
+$('list').addEventListener('copy',e=>{
+ if(!cells.cells.length)return
+ e.preventDefault()
+ for(const [type,text] of Object.entries(rangeData()))e.clipboardData.setData(type,text)
  toast('已复制 '+cells.cells.length+' 格')
+})
+$('list').addEventListener('cut',e=>{
+ if(!cells.cells.length)return
+ e.preventDefault();rangeAction('cut')
+})
+$('list').addEventListener('keydown',e=>{
+ if(!cells.cells.length||e.isComposing)return
+ if(e.key.toLowerCase()==='v'&&e.ctrlKey&&!e.metaKey&&/Mac/.test(navigator.platform)){
+  e.preventDefault()
+  if(!e.repeat)rangeAction('paste')
+ }else if(e.key==='Backspace'||e.key==='Delete'){
+  e.preventDefault()
+  if(!e.repeat)clearRange()
+ }else if((e.ctrlKey||e.metaKey)&&['c','x'].includes(e.key.toLowerCase())){
+  e.preventDefault()
+  if(!e.repeat)rangeAction(e.key.toLowerCase()==='x'?'cut':'copy')
+ }
 })
 function updateFormatBar(editor){
  const batch=cells.cells.length?selectedEditors():[]
  activeEditor=editor
  const style=editor?.getAttributes('textStyle')
- for(const btn of formatBar.querySelectorAll('button')){
+ for(const btn of formatBar.querySelectorAll('[data-format]')){
   const key=btn.dataset.format
   btn.disabled=!editor&&!batch.length
   if(key==='clear')continue
@@ -325,13 +399,15 @@ $('copyColumn').onclick=async()=>{
 }
 $('list').addEventListener('paste',event=>{
  const cell=cells.cells[0]||event.target.closest('.row > .cell')
- if(!cell||!event.clipboardData||cell.tagName==='TIME')return
+ if(!cell||!event.clipboardData)return
+ if(cells.cells.length){event.preventDefault();event.stopPropagation()}
+ if(cell.tagName==='TIME'&&cells.cells.length<2){toast('自动时间列只读');return}
  const start=[...cell.parentElement.children].indexOf(cell)-1
  const mode=$('pasteMode').value
  if(mode==='auto'&&event.target.closest('.tiptap table'))return
  let grid
  try{
-  grid=readGrid(event.clipboardData,mode)
+  grid=readGrid(event.clipboardData,mode,!!cells.cells.length)
   if(!grid&&cells.cells.length){
    const text=event.clipboardData.getData('text/plain')
    const html=event.clipboardData.getData('text/html')
@@ -344,12 +420,27 @@ $('list').addEventListener('paste',event=>{
  const offset=positions.indexOf(Number(cell.parentElement.dataset.pos))
  if(offset<0)return
  try{
-  const {next,width,added}=applyGrid(state,grid,start,positions.slice(offset),extensions,now())
+  const bounded=cells.cells.length>1
+  const aligned=grid[0].some(c=>c.timestamp)&&grid[0].every((c,j)=>{
+   const field=state.columns[start+j]?.id
+   return field&&(['created','updated'].includes(field)?c.timestamp===field:!c.timestamp)
+  })
+  if(bounded){
+   const {height,width}=selectionShape()
+   const cols=grid[0].length
+   if(!cols||grid.some(line=>line.length!==cols)||height%grid.length||width%cols){
+    toast('粘贴尺寸与选区不匹配，请重新框选或只点起始格');return
+   }
+   if(cells.cells.every(c=>c.tagName==='TIME')){toast('自动时间列只读');return}
+   grid=Array.from({length:height},(_,i)=>Array.from({length:width},(_,j)=>grid[i%grid.length][j%cols]))
+  }
+  const {next,width,added}=applyGrid(state,grid,start,positions.slice(offset),extensions,now(),bounded||aligned)
   state=next
-  folded.clear()
+  const skipped=aligned||bounded&&cells.cells.some(c=>c.tagName==='TIME')
+  if(!bounded)folded.clear()
   lastInput=null
-  save();draw(state.rows[positions[offset]])
-  toast('已粘贴 '+grid.length+' 行 × '+width+' 列'+(added?'，新增 '+added+' 行':'')+' · 可撤销')
+  save();draw(bounded?undefined:state.rows[positions[offset]])
+  toast('已粘贴 '+grid.length+' 行 × '+width+' 列'+(added?'，新增 '+added+' 行':'')+(skipped?'，已跳过自动时间列':'')+' · 可撤销')
  }catch(err){toast(err.message||'格式识别失败，未粘贴')}
 },true)
 $('list').addEventListener('click',event=>{
