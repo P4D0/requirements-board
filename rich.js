@@ -3,6 +3,35 @@ import {TableKit} from '@tiptap/extension-table'
 import {Highlight} from '@tiptap/extension-highlight'
 import {TextAlign} from '@tiptap/extension-text-align'
 import {Extension} from '@tiptap/core'
+import {Plugin} from '@tiptap/pm/state'
+
+// Each parent has its own sequence. Text and tasks between lists don't reset it.
+const ContinuousLists=Extension.create({
+ name:'continuousLists',
+ addProseMirrorPlugins(){
+  return [new Plugin({
+   appendTransaction(transactions,previous,state){
+    if(!transactions.some(t=>t.docChanged))return null
+    const tr=state.tr
+    function numberLists(parent,base){
+     const sequences=new Map()
+     parent.forEach((child,offset)=>{
+      const pos=base+offset
+      if(child.type.name==='orderedList'){
+       const key=(child.attrs.indent||0)+'/'+(child.attrs.type||'1')
+       const next=sequences.get(key)??child.attrs.start
+       if(child.attrs.start!==next)tr.setNodeAttribute(pos,'start',next)
+       sequences.set(key,next+child.childCount)
+      }
+      if(!child.isLeaf&&!child.isTextblock)numberLists(child,pos+1)
+     })
+    }
+    numberLists(state.doc,0)
+    return tr.docChanged?tr:null
+   }
+  })]
+ }
+})
 
 const Layout=Extension.create({
  name:'layout',
@@ -17,7 +46,7 @@ const Layout=Extension.create({
   }}]
  }
 })
-export const extras=[Layout,TextStyleKit,TableKit,Highlight.configure({multicolor:true}),TextAlign.configure({types:['paragraph','heading']})]
+export const extras=[Layout,ContinuousLists,TextStyleKit,TableKit,Highlight.configure({multicolor:true}),TextAlign.configure({types:['paragraph','heading']})]
 export function htmlPaste(html){
  const template=document.createElement('template')
  template.innerHTML=html

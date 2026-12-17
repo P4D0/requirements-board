@@ -1,0 +1,153 @@
+import {TextSelection} from '@tiptap/pm/state'
+import {Fragment} from '@tiptap/pm/model'
+
+const isItem=node=>['listItem','taskItem'].includes(node.type.name)
+
+// When a parent disappears, retain the former depth and marker of its blocks.
+function detached(node,levels,orderedDepth){
+ const attrs={...node.attrs,indent:(node.attrs.indent||0)+levels}
+ if(node.type.name==='orderedList'){
+  orderedDepth++
+  attrs.type??=orderedDepth===1?'1':orderedDepth===2?'a':'i'
+ }
+ const children=node.isTextblock?node.content:Fragment.fromArray(
+  node.content.content.map(child=>detached(child,0,orderedDepth)))
+ return node.type.create(attrs,children,node.marks)
+}
+
+function lineAt($pos){
+ const depth=$pos.depth-1
+ if(depth<2||!isItem($pos.node(depth))||$pos.index(depth)!==0)return null
+ const list=$pos.node(depth-1),item=$pos.node(depth)
+ const index=$pos.index(depth-1)
+ let orderedDepth=0
+ for(let i=1;i<depth;i++)if($pos.node(i).type.name==='orderedList')orderedDepth++
+ return {depth,list,item,index,orderedDepth,start:$pos.before(depth-1)}
+}
+
+function replaceLine(editor,line,keep,blank=false){
+ const {list,item,index,orderedDepth,start}=line
+ const before=list.content.content.slice(0,index),after=list.content.content.slice(index+1)
+ const tail=item.content.content.slice(1),blocks=[]
+ const tr=editor.state.tr
+ let caret
+ if(keep){
+  before.push(item.copy(Fragment.from(item.firstChild)))
+  caret=tr.selection.from
+ }else if(blank&&before.length&&before.at(-1).childCount===1&&!before.at(-1).attrs.indent&&!item.attrs.indent){
+  // An empty numbered row between a title and its sublist is redundant.
+  const prev=before.pop()
+  caret=start+1+Fragment.fromArray(before).size+prev.firstChild.nodeSize
+  before.push(prev.copy(prev.content.append(Fragment.fromArray(tail))))
+  tail.length=0
+ }
+ if(before.length)blocks.push(list.copy(Fragment.fromArray(before)))
+ const boundary=start+(blocks[0]?.nodeSize||0)
+ if(!keep&&(!blank||(!before.length&&!after.length&&!tail.length))){
+  blocks.push(item.firstChild)
+  caret=boundary+1
+ }
+ const levels=1+(item.attrs.indent||0)+(list.attrs.indent||0)
+ for(const child of tail)blocks.push(detached(child,levels,orderedDepth))
+ if(after.length)blocks.push(list.copy(Fragment.fromArray(after)))
+ tr.replaceWith(start,start+list.nodeSize,blocks)
+ tr.setSelection(caret!=null?TextSelection.create(tr.doc,caret):
+  TextSelection.near(tr.doc.resolve(boundary),before.length?-1:1))
+ return tr
+}
+
+export function listBoundary(editor,event){
+ const {selection,doc}=editor.state
+ if(!selection.empty||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return false
+ const {$from}=selection
+ let line=lineAt($from)
+ if(!line)return false
+ const empty=!$from.parent.content.size
+ if(event.key==='Delete'&&!empty&&$from.parentOffset===$from.parent.content.size){
+  // Forward delete at the end of a title must not merge its first child.
+  if(line.item.childCount>1)return true
+  const next=line.list.maybeChild(line.index+1)
+  if(!next)return line.depth>2
+  if(next.firstChild.content.size||next.childCount===1)return false
+  line=lineAt(doc.resolve($from.after(line.depth)+2))
+ }else if(!((event.key==='Backspace'&&!$from.parentOffset)||
+   (empty&&(event.key==='Enter'||event.key==='Delete'))))return false
+ if(line.item.childCount===1)return false
+ editor.view.dispatch(replaceLine(editor,line,false,!line.item.firstChild.content.size))
+ return true
+}
+
+// Lift one line, leaving the following siblings and deeper blocks at their
+// original horizontal positions, even if the inner list isn't the last block.
+function liftLine(editor,line){
+ const {depth,list,item,index,orderedDepth}=line
+ const tr=editor.state.tr,{$from}=tr.selection
+ const parent=$from.node(depth-2),at=$from.index(depth-2)
+ const prefix=parent.content.content.slice(0,at)
+ if(index)prefix.push(list.copy(list.content.cutByIndex(0,index)))
+ const tail=[item.firstChild]
+ for(const block of item.content.content.slice(1))
+  tail.push(detached(block,1,orderedDepth))
+ if(index+1<list.childCount)
+  tail.push(list.copy(list.content.cutByIndex(index+1,list.childCount)))
+ tail.push(...parent.content.content.slice(at+1))
+ const left=parent.copy(Fragment.fromArray(prefix))
+ const right=parent.type.create(parent.type===item.type?item.attrs:null,tail)
+ const pos=$from.before(depth-2)
+ tr.replaceWith(pos,$from.after(depth-2),[left,right])
+ tr.setSelection(TextSelection.create(tr.doc,pos+left.nodeSize+2+$from.parentOffset))
+ editor.view.dispatch(tr)
+}
+
+// A detached list still has real indentation. Reduce it for this item only.
+function liftDetached(editor,line){
+ const {list,index,start,item,orderedDepth}=line
+ const tr=editor.state.tr,blocks=[]
+ if(index)blocks.push(list.copy(list.content.cutByIndex(0,index)))
+ const pos=start+(blocks[0]?.nodeSize||0)+3+tr.selection.$from.parentOffset
+ const indent=list.attrs.indent-1
+ const attrs={...list.attrs,indent}
+ if(list.type.name==='orderedList'){
+  attrs.type=indent+orderedDepth===1?'1':indent+orderedDepth===2?'a':'i'
+  attrs.start=1
+ }
+ blocks.push(list.type.create(attrs,item.copy(Fragment.from(item.firstChild))))
+ for(const child of item.content.content.slice(1))
+  blocks.push(detached(child,indent+2,orderedDepth+indent+1))
+ if(index+1<list.childCount)blocks.push(list.copy(list.content.cutByIndex(index+1,list.childCount)))
+ tr.replaceWith(start,start+list.nodeSize,blocks)
+ tr.setSelection(TextSelection.create(tr.doc,pos))
+ editor.view.dispatch(tr)
+}
+
+export function indentLine(editor,outdent){
+ const {$from}=editor.state.selection
+ const line=lineAt($from)
+ const depth=line?.depth??$from.depth
+ if(!depth)return
+ const node=$from.node(depth),level=node.attrs.indent||0
+ const nested=line&&depth>2&&isItem($from.node(depth-2))
+ if(outdent&&!level){
+  if(line?.list.attrs.indent)return liftDetached(editor,line)
+  if(nested)liftLine(editor,line)
+  return
+ }
+ const chain=editor.chain()
+ if(line&&node.childCount>1){
+  // Split off descendants before moving this line. Use one undo transaction.
+  const split=replaceLine(editor,line,true)
+  chain.command(({tr})=>{
+   for(const step of split.steps)tr.step(step)
+   tr.setSelection(TextSelection.create(tr.doc,split.selection.from))
+   return true
+  })
+ }
+ if(line&&!level){
+  if(line.index&&!line.list.child(line.index-1).attrs.indent)
+   return chain.sinkListItem(node.type.name).run()
+ }
+ chain.command(({tr})=>{
+  tr.setNodeAttribute($from.before(depth),'indent',level+(outdent?-1:1))
+  return true
+ }).run()
+}

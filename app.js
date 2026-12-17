@@ -1,3 +1,4 @@
+import {indentLine,listBoundary} from './listLines.js'
 import {gridSelection} from './selection.js'
 import {richId,readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
 import {extras,htmlPaste} from './rich.js'
@@ -308,28 +309,6 @@ function add(field,value){
  state.rows.push(r);$('query').value='';folded.delete(r[state.group]);save();draw(r,true)
 }
 function tag(f,v){return 'tag '+(v?(f==='p'?'p'+Math.min(3,choices[f].indexOf(v)):'s'+choices[f].indexOf(v)%7):'blank')}
-// Nested lists need a preceding sibling. When there is none, indent the
-// current item visually without inserting empty list items or moving focus.
-function indentLine(editor,outdent){
- const {$from}=editor.state.selection
- let depth=$from.depth
- while(depth>0&&!['listItem','taskItem'].includes($from.node(depth).type.name))depth--
- const item=depth>0
- if(!item)depth=$from.depth
- if(!depth)return
- const node=$from.node(depth),level=node.attrs.indent||0
- if(!level&&item){
-  if(outdent){
-   if(depth>2&&['listItem','taskItem'].includes($from.node(depth-2).type.name))
-    editor.commands.liftListItem(node.type.name)
-   return
-  }
-  if(editor.commands.sinkListItem(node.type.name))return
- }
- if(outdent&&!level)return
- const indent=level+(outdent?-1:1)
- editor.view.dispatch(editor.state.tr.setNodeMarkup($from.before(depth),null,{...node.attrs,indent}))
-}
 function row(parent,r,i){
  const line=el(parent,'div','grid row')
  line.dataset.pos=state.rows.indexOf(r)
@@ -381,6 +360,7 @@ function row(parent,r,i){
  onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
  editorProps:{handleKeyDown(view,event){
+  if(['Backspace','Delete','Enter'].includes(event.key)&&listBoundary(editor,event))return true
   if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey)return false
   event.preventDefault()
   if(!event.isComposing)indentLine(editor,event.shiftKey)
