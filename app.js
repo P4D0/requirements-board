@@ -1,3 +1,4 @@
+import {gridSelection} from './selection.js'
 import {readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
 import {extras,htmlPaste} from './rich.js'
 import {Editor,wrappingInputRule} from '@tiptap/core'
@@ -16,6 +17,110 @@ function toast(msg){$('toast').hidden=false;$('toast').textContent=msg;clearTime
 // Snapshots stay in memory for this page. SQLite receives only the current state.
 const past=[],future=[]
 let current,lastInput,lastTime=0
+const formatBar=$('formatBar')
+const red='#dc2626',yellow='#fff18a'
+let activeEditor=null
+const formats={
+ bold:['加粗','B',chain=>chain.toggleBold()],
+ italic:['斜体','I',chain=>chain.toggleItalic()],
+ underline:['下划线','U',chain=>chain.toggleUnderline()],
+ strike:['删除线','S',chain=>chain.toggleStrike()],
+ yellow:['标黄','标黄',(chain,on)=>on?chain.unsetBackgroundColor():chain.setBackgroundColor(yellow)],
+ red:['红字','红字',(chain,on)=>on?chain.unsetColor():chain.setColor(red)],
+ clear:['清除文字格式','清除格式',chain=>chain.unsetBold().unsetItalic().unsetUnderline().unsetStrike().unsetHighlight().unsetMark('textStyle')]
+}
+const cells=gridSelection($('list'),formatBar,()=>{
+ const count=cells.cells.length
+ $('pickCount').textContent=count?'已选 '+count+' 格':''
+ updateFormatBar(null)
+})
+function selectedEditors(){
+ const nodes=new Set(cells.cells.map(c=>c.querySelector('.tiptap')).filter(Boolean))
+ return editors.filter(e=>nodes.has(e.view.dom)&&!e.isEmpty)
+}
+function formatCells(key,apply,on){
+ const batch=selectedEditors()
+ if(!batch.length)return
+ const temp=new Editor({extensions,content:''})
+ const first=cells.cells[0],last=cells.cells.at(-1)
+ const find=c=>'.row[data-pos="'+c.parentElement.dataset.pos+'"] > [data-field="'+c.dataset.field+'"]'
+ const a=find(first),b=find(last)
+ try{
+  for(const ed of batch){
+   temp.commands.setContent(ed.getJSON(),{emitUpdate:false})
+   const chain=temp.chain().selectAll()
+   if(['bold','strike','italic','underline'].includes(key)){
+    if(on)chain.unsetMark(key).run()
+    else chain.setMark(key).run()
+   }else apply(chain,on).run()
+   const cell=ed.view.dom.closest('.cell'),id=cell.dataset.field
+   const row=state.rows[cell.parentElement.dataset.pos]
+   row[id==='name'?'c_name_rich':id==='note'?'rich':id+'_rich']=temp.getJSON()
+   row.updated=now()
+  }
+ }finally{temp.destroy()}
+ save();draw()
+ cells.select(document.querySelector(a),document.querySelector(b))
+ $('list').focus({preventScroll:true})
+}
+$('list').addEventListener('copy',e=>{
+ if(!cells.cells.length)return
+ e.preventDefault()
+ const table=document.createElement('table'),lines=[]
+ table.dataset.board='1'
+ let prev,tr
+ const byNode=new Map(editors.map(ed=>[ed.view.dom,ed]))
+ for(const cell of cells.cells){
+  if(prev!==cell.parentElement){prev=cell.parentElement;tr=table.insertRow();lines.push([])}
+  const ed=byNode.get(cell.querySelector('.tiptap')),td=tr.insertCell()
+  let value=state.rows[prev.dataset.pos][cell.dataset.field]||''
+  if(ed){td.innerHTML=ed.getHTML();value=ed.getMarkdown()}
+  else td.textContent=value
+  lines.at(-1).push(/[\t\r\n"]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value)
+ }
+ e.clipboardData.setData('text/html',table.outerHTML)
+ e.clipboardData.setData('text/plain',lines.map(line=>line.join('\t')).join('\n'))
+ toast('已复制 '+cells.cells.length+' 格')
+})
+function updateFormatBar(editor){
+ const batch=cells.cells.length?selectedEditors():[]
+ activeEditor=editor
+ const style=editor?.getAttributes('textStyle')
+ for(const btn of formatBar.querySelectorAll('button')){
+  const key=btn.dataset.format
+  btn.disabled=!editor&&!batch.length
+  if(key==='clear')continue
+  const on=key==='yellow'?style?.backgroundColor===yellow:key==='red'?style?.color===red:editor?.isActive(key)
+  const marked=batch.length?batch.every(ed=>{
+   let ok=true
+   ed.state.doc.descendants(n=>{
+    if(!n.isText)return
+    if(!n.marks.some(m=>key==='red'?m.attrs.color===red:key==='yellow'?m.attrs.backgroundColor===yellow:m.type.name===key))ok=false
+   })
+   return ok
+  }):on
+  btn.setAttribute('aria-pressed',String(!!marked))
+ }
+}
+for(const [key,[title,label,apply]] of Object.entries(formats)){
+ const btn=document.createElement('button')
+ btn.type='button';btn.title=title;btn.ariaLabel=title;btn.textContent=label;btn.dataset.format=key
+ btn.onmousedown=e=>e.preventDefault()
+ btn.onclick=()=>{
+  if(cells.cells.length)return formatCells(key,apply,btn.getAttribute('aria-pressed')==='true')
+  const editor=activeEditor
+  if(!editor||editor.isDestroyed)return
+  lastInput=null
+  apply(editor.chain().focus(undefined,{scrollIntoView:false}),btn.getAttribute('aria-pressed')==='true').run()
+  lastInput=null
+  updateFormatBar(editor)
+ }
+ formatBar.append(btn)
+}
+updateFormatBar(null)
+function syncFormatBar({editor}){
+ if(editor.isFocused)updateFormatBar(editor)
+}
 function historyButtons(){
  $('undo').disabled=!past.length
  $('redo').disabled=!future.length
@@ -173,6 +278,10 @@ function row(parent,r,i){
  const isName=key==='name'
  const initial=r[rich]||(isName?{type:'doc',content:[{type:'paragraph',content:r.name?[{type:'text',text:r.name}]:[]}]}:r[key]||'')
  const editor=new Editor({element:note,extensions,content:initial,contentType:isName||r[rich]?'json':'markdown',
+ onFocus:({editor})=>updateFormatBar(editor),
+ onSelectionUpdate:syncFormatBar,
+ onTransaction:syncFormatBar,
+ onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
  editorProps:{handlePaste(view,event){
   setTimeout(()=>{lastInput=null},0)
@@ -215,7 +324,7 @@ $('copyColumn').onclick=async()=>{
  }catch{alert('复制失败，请检查浏览器剪贴板权限')}
 }
 $('list').addEventListener('paste',event=>{
- const cell=event.target.closest('.row > .cell')
+ const cell=cells.cells[0]||event.target.closest('.row > .cell')
  if(!cell||!event.clipboardData||cell.tagName==='TIME')return
  const start=[...cell.parentElement.children].indexOf(cell)-1
  const mode=$('pasteMode').value
@@ -223,6 +332,11 @@ $('list').addEventListener('paste',event=>{
  let grid
  try{
   grid=readGrid(event.clipboardData,mode)
+  if(!grid&&cells.cells.length){
+   const text=event.clipboardData.getData('text/plain')
+   const html=event.clipboardData.getData('text/html')
+   if(text||html)grid=[[{text,html}]]
+  }
  }catch(e){event.preventDefault();event.stopPropagation();toast(e.message);return}
  if(!grid?.length)return
  event.preventDefault();event.stopPropagation()
@@ -263,6 +377,8 @@ function redrawAfterMove(line){
  else sc.scrollTop=scrollTop
 }
 function draw(target,focus=false){
+ cells.clear()
+ updateFormatBar(null)
  choices=Object.fromEntries(state.columns.filter(c=>c.type==='select').map(c=>[c.id,[...c.options,'']]))
  header(state,(added,moved)=>{
   if(!moved)folded.clear()

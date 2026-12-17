@@ -5,13 +5,13 @@
 *{box-sizing:border-box}body{margin:0;background:#f7f8fb;color:#202839;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--blue:#465fdd;--line:#e6e9ef}
 main{width:100%;padding-top:20px}header,nav,footer{padding-inline:16px}
 header,nav,.flex,button,.group,.brand{display:flex;align-items:center;gap:9px}
-header,nav{flex-wrap:wrap}header{margin-bottom:24px}h1{font-size:23px;margin:0;letter-spacing:.4px}.brand{background:var(--blue);color:white;border-radius:10px;padding:9px}.grow{flex:1}
+header,nav{flex-wrap:wrap}header{margin-bottom:14px}h1{font-size:23px;margin:0;letter-spacing:.4px}.brand{background:var(--blue);color:white;border-radius:10px;padding:9px}.grow{flex:1}
 button,input,select{font:inherit;color:inherit}button,select,.search{background:white;border:1px solid #dfe3ec;border-radius:7px;padding:6px 12px;cursor:pointer;white-space:nowrap}
 button:hover,select:hover{background:#f1f4fb}button.primary{background:var(--blue);color:white;border-color:var(--blue)}button.primary:hover{background:#354bc4}
 small,.muted,time,.num{font-size:13px;color:#798397}.search{display:flex;align-items:center;gap:6px;width:215px;color:#8892a4;cursor:text}
 input{min-width:0;width:100%;border:0;outline:0;background:transparent}.search:focus-within,.cell:focus-within{box-shadow:inset 0 0 0 1.5px var(--blue)}
-nav{margin-bottom:14px}.plain{border:none;background:transparent;color:#637087;padding:5px 7px}
-.scroll{overflow:auto;max-height:calc(100vh - 196px);min-height:300px;padding-bottom:12px}
+nav{margin-bottom:10px}.plain{border:none;background:transparent;color:#637087;padding:5px 7px}
+.scroll{overflow:auto;max-height:calc(100vh - 222px);min-height:300px;padding-bottom:12px}
 .grid{display:grid;grid-template-columns:44px minmax(230px,1.18fr) 95px 153px minmax(250px,1.7fr) 154px 154px 38px;min-width:1120px;align-items:stretch}
 .head,section{border-block:1px solid #dee3eb;background:white;overflow:clip}
 .head{position:sticky;top:0;z-index:3;background:#eff2f8;font-size:13px;font-weight:500;color:#546074}
@@ -65,6 +65,24 @@ button:disabled{opacity:.45;cursor:default}
 #palette:popover-open{display:grid;grid-template-columns:repeat(10, min(22px,6vw));gap:min(10px,2vw)}
 #palette button{padding:0;aspect-ratio:1;border:0;border-radius:4px}
 #palette button:hover,#palette button[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:2px}
+#formatBar{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:4px;padding:5px 16px;background:white;border-block:1px solid #dfe3eb;overflow-x:auto}
+#formatBar button{font-size:14px;border:0;background:transparent;justify-content:center;min-width:32px;height:30px;padding:0 9px;border-radius:5px}
+#formatBar button:disabled{opacity:.6}
+#formatBar button:enabled:hover{background:#f1f4fb}
+#formatBar button[aria-pressed=true]{background:#e8edff;box-shadow:inset 0 0 0 1px #acbaf7}
+#formatBar [data-format=bold]{font-weight:800}
+#formatBar [data-format=italic]{font-family:Georgia,serif;font-style:italic;font-weight:600}
+#formatBar [data-format=underline]{text-decoration:underline}
+#formatBar [data-format=strike]{text-decoration:line-through}
+#formatBar [data-format=red]{color:#dc2626;font-weight:600}
+#formatBar [data-format=yellow]::before{content:'';width:14px;height:14px;background:#fff18a;border:1px solid #e4c84f;border-radius:3px}
+#formatBar [data-format=clear],#formatBar [data-format=yellow]{margin-left:9px;position:relative}
+#formatBar [data-format=clear]::after,#formatBar [data-format=yellow]::after{content:'';position:absolute;left:-7px;height:16px;border-left:1px solid #dfe3eb}
+#list{outline:none}
+#list.picking,#list.picking *{user-select:none!important;cursor:cell!important}
+#list .row>.cell.picked{background:#e7efff;box-shadow:inset 0 0 0 1px #8198ef}
+#pickCount{order:10;color:#405ccb;margin-left:10px;white-space:nowrap}
+#pickCount:empty{display:none}
 </style>
 <main>
 <header><span class="brand"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 9h20M9 9v12M2 15h20"/></svg></span><h1>需求管理</h1><span class="muted" id="total"></span><span class="grow"></span><small id="saved"></small><button id="backup">导出备份</button><button id="restore">导入</button><input type="file" hidden id="file" accept=".json"><button class="primary" id="create">＋ 新建需求</button></header>
@@ -72,8 +90,9 @@ button:disabled{opacity:.45;cursor:default}
 <select id="pasteMode" aria-label="粘贴方式" title="自动识别表格，按可见行顺序填入"><option value="auto">粘贴 · 自动</option><option value="rows">粘贴 · 每行一格</option><option value="single">粘贴 · 仅当前格</option></select>
 <select id="group" aria-label="分组字段"><option value="s">按进度分组</option><option value="p">按优先级分组</option><option value="">不分组</option></select>
 <button id="reverse"></button><button class="plain" id="collapse">折叠全部</button><button class="plain" id="expand">展开全部</button></nav>
+<div id="formatBar" role="toolbar" aria-label="文字格式"><small id="pickCount"></small></div>
 <div class="scroll"><div class="grid head" id="head"></div><div id="list"></div></div>
-<footer>拖动列标题排序，拖动右边缘调整列宽。选中文字后粘贴网址即可添加链接，按住 ⌘ 或 Ctrl 点击打开。输入 <kbd>1.</kbd> 加空格开始编号，输入 <kbd>[]</kbd> 创建待办。回车继续，空行再按回车退出列表。</footer>
+<footer>单击编辑，拖动文字选字，从空白处拖动或跨格拖动可框选。选中文字后粘贴网址即可添加链接，按住 ⌘ 或 Ctrl 点击打开。输入 <kbd>1.</kbd> 加空格开始编号，输入 <kbd>[]</kbd> 创建待办。回车继续，空行再按回车退出列表。</footer>
 </main>
 <dialog id="fieldDialog">
 <form id="fieldForm">
