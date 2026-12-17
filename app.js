@@ -160,6 +160,7 @@ $('list').addEventListener('keydown',e=>{
 function updateFormatBar(editor){
  const batch=cells.cells.length?selectedEditors():[]
  activeEditor=editor
+ spacing.disabled=!editor&&!batch.length
  const style=editor?.getAttributes('textStyle')
  for(const btn of formatBar.querySelectorAll('[data-format]')){
   const key=btn.dataset.format
@@ -192,6 +193,67 @@ for(const [key,[title,label,apply]] of Object.entries(formats)){
  }
  formatBar.append(btn)
 }
+// Apply line spacing to whole paragraphs without changing inline marks or list depth.
+function spacingBlocks(doc,from,to,visit){
+ doc.nodesBetween(from,to,(node,pos)=>{
+  if(!['paragraph','heading'].includes(node.type.name))return
+  const style=document.createElement('span').style
+  style.cssText=node.attrs.layout||''
+  visit(style,pos)
+  return false
+ })
+}
+function setSpacing(chain,value){
+ return chain.command(({tr})=>{
+  const {from,to}=tr.selection
+  spacingBlocks(tr.doc,from,to,(style,pos)=>{
+   if(style.lineHeight===value)return
+   style.lineHeight=value
+   tr.setNodeAttribute(pos,'layout',style.cssText||null)
+  })
+  return true
+ })
+}
+const spacing=document.createElement('button'),spacingMenu=document.createElement('div')
+spacing.type='button'
+spacing.textContent='行距 ⌄'
+spacing.ariaLabel='行距'
+spacing.title='设置段落行距'
+spacingMenu.id='spacingMenu'
+spacingMenu.popover='auto'
+spacing.popoverTargetElement=spacingMenu
+spacing.onmousedown=spacingMenu.onmousedown=e=>e.preventDefault()
+spacingMenu.addEventListener('beforetoggle',e=>{
+ if(e.newState!=='open')return
+ const rect=spacing.getBoundingClientRect()
+ spacingMenu.style.top=rect.bottom+5+'px'
+ spacingMenu.style.left=Math.max(4,Math.min(rect.left,innerWidth-135))+'px'
+ const values=new Set(),batch=cells.cells.length>0
+ for(const ed of batch?selectedEditors():[activeEditor]){
+  if(!ed||ed.isDestroyed)continue
+  const {doc,selection}=ed.state
+  spacingBlocks(doc,batch?0:selection.from,batch?doc.content.size:selection.to,style=>values.add(style.lineHeight))
+ }
+ for(const button of spacingMenu.children)
+  button.setAttribute('aria-pressed',String(values.size===1&&values.has(button.value)))
+})
+for(const value of ['','1','1.25','1.5','1.75','2','2.5','3']){
+ const button=document.createElement('button')
+ button.type='button'
+ button.value=value
+ button.textContent=value?value+' 倍':'默认行距'
+ button.onclick=()=>{
+  spacingMenu.hidePopover()
+  const apply=chain=>setSpacing(chain,value)
+  if(cells.cells.length)return formatCells('spacing',apply,false)
+  if(!activeEditor||activeEditor.isDestroyed)return
+  lastInput=null
+  apply(activeEditor.chain()).run()
+  lastInput=null
+ }
+ spacingMenu.append(button)
+}
+formatBar.querySelector('[data-format=clear]').before(spacing,spacingMenu)
 updateFormatBar(null)
 function syncFormatBar({editor}){
  if(editor.isFocused)updateFormatBar(editor)
