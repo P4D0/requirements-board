@@ -123,7 +123,7 @@ function now(){return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',
 function el(parent,tag,cls='',text=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n}
 function add(field,value){
  const r={name:'',s:choices.s[0],p:'',note:'',updated:now(),created:now()}
- for(const c of state.columns.slice(6))r[c.id]=''
+ for(const c of state.columns)if(c.id.startsWith('c_'))r[c.id]=''
  if(field)r[field]=value
  state.rows.push(r);$('query').value='';folded.delete(r[state.group]);save();draw(r,true)
 }
@@ -133,7 +133,7 @@ function row(parent,r,i){
  line.dataset.pos=state.rows.indexOf(r)
  el(line,'div','num',i+1)
  const cell=()=>el(line,'div','cell')
- const nameCell=el(line,'div','cell note nameCell')
+ let nameCell,note,updated
  function selectCell(f){
   r[f]??=''
   const sel=el(cell(),'select',tag(f,r[f]));sel.ariaLabel=state.columns.find(c=>c.id===f).title
@@ -144,18 +144,20 @@ function row(parent,r,i){
    if(state.group===f){folded.delete(r[f]);draw(r);toast('已移至「'+(r[f]||'未设置')+'」')}
   }
  }
- selectCell('p');selectCell('s')
- const note=el(line,'div','cell note')
- const updated=el(line,'time','cell',r.updated);el(line,'time','cell',r.created)
  function touch(source){updated.textContent=r.updated=now();save(source)}
- for(const c of state.columns.slice(6)){
+ for(const c of state.columns){
   const f=c.id
-  if(c.type==='select')selectCell(f)
+  if(f==='name')nameCell=el(line,'div','cell note nameCell')
+  else if(f==='note')note=el(line,'div','cell note')
+  else if(f==='updated')updated=el(line,'time','cell',r.updated)
+  else if(f==='created')el(line,'time','cell',r.created)
+  else if(c.type==='select')selectCell(f)
   else if(c.type==='time'){
    const input=el(cell(),'input')
    input.type='datetime-local';input.ariaLabel=c.title;input.value=r[f]||''
    input.oninput=()=>{if(!input.validity.badInput){r[f]=input.value;touch(input)}}
   }else richCell(el(line,'div','cell note'),f,f+'_rich')
+  line.lastElementChild.dataset.field=f
  }
  const del=el(line,'button','plain del','×');del.title='删除需求'
  del.onclick=()=>{if(confirm('删除「'+(r.name||'未命名需求')+'」？')){state.rows.splice(state.rows.indexOf(r),1);save();draw()}}
@@ -244,8 +246,10 @@ $('list').addEventListener('click',event=>{
 })
 function draw(target,focus=false){
  choices=Object.fromEntries(state.columns.filter(c=>c.type==='select').map(c=>[c.id,[...c.options,'']]))
- header(state,added=>{
-  folded.clear();save();draw()
+ header(state,(added,moved)=>{
+  if(!moved)folded.clear()
+  save();draw()
+  if(moved)toast('已调整列顺序 · 可撤销')
   if(added){const sc=$('head').parentElement;sc.scrollLeft=sc.scrollWidth}
  })
  editors.forEach(e=>e.destroy());editors=[]

@@ -147,14 +147,19 @@ function dateValue(text){
 export function applyGrid(state,grid,start,positions,extensions,stamp){
  // Mutate only a draft. Group membership may change during the paste.
  const next=structuredClone(state)
- const columns=next.columns.slice(start).filter(c=>!['updated','created'].includes(c.id))
+ // System timestamps form a boundary. Keep the pasted rectangle contiguous.
+ const columns=[]
+ for(const col of next.columns.slice(start)){
+  if(['updated','created'].includes(col.id))break
+  columns.push(col)
+ }
  const width=Math.max(...grid.map(line=>line.length))
  const added=grid.length-positions.length
  let serial=1
  while(columns.length<width){
   while(next.columns.some(c=>c.title==='文字列 '+serial))serial++
   const col={id:'c_'+crypto.randomUUID(),title:'文字列 '+serial++,type:'text'}
-  next.columns.push(col);columns.push(col)
+  next.columns.splice(start+columns.length,0,col);columns.push(col)
   for(const row of next.rows)row[col.id]=''
  }
  const group=state.group,anchor=state.rows[positions.at(-1)]
@@ -163,8 +168,8 @@ export function applyGrid(state,grid,start,positions,extensions,stamp){
   for(const [i,line] of grid.entries()){
    let row=next.rows[positions[i]]
    if(!row){
-    row={name:'',note:'',p:'',s:next.columns[2].options[0],created:stamp,updated:stamp}
-    for(const col of next.columns.slice(6))row[col.id]=''
+    row={name:'',note:'',p:'',s:next.columns.find(c=>c.id==='s').options[0],created:stamp,updated:stamp}
+    for(const col of next.columns)if(col.id.startsWith('c_'))row[col.id]=''
     if(group)row[group]=anchor[group]
     next.rows.push(row)
    }
