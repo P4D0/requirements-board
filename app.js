@@ -363,10 +363,17 @@ boardDialog.oncancel=e=>{if($('boardSubmit').disabled)e.preventDefault()}
 $('boardCancel').onclick=()=>boardDialog.close()
 $('newBoard').onclick=()=>editBoard(false)
 $('renameBoard').onclick=()=>editBoard(true)
+function showSaved(){
+ const saved=$('saved')
+ saved.dataset.ok=''
+ saved.textContent=saved.title='✓ 已保存到本机 SQLite'
+}
 async function persist(){
  dirty=true
  if(busy||conflict)return
  busy=true
+ delete $('saved').dataset.ok
+ $('saved').removeAttribute('title')
  $('saved').textContent='保存中…'
  try{
   while(dirty){
@@ -375,7 +382,7 @@ async function persist(){
    if(!r.ok){conflict=r.status===409;throw Error()}
    version=(await r.json()).version
   }
-  $('saved').textContent='✓ 已保存到本机 SQLite'
+  showSaved()
  }catch{
   dirty=true
   $('saved').textContent=conflict?'其他页面已修改，请导出备份后刷新':'未保存，请点击重试或导出备份'
@@ -395,7 +402,7 @@ async function start(){
   current=JSON.stringify(state)
   historyButtons()
   draw()
-  $('saved').textContent='✓ 已保存到本机 SQLite'
+  showSaved()
   document.querySelector('main').inert=false
  }catch{$('saved').textContent='读取本地数据库失败，请刷新'}
 }
