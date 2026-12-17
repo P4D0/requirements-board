@@ -9,7 +9,7 @@ const extensions=[StarterKit.configure({link:{openOnClick:false,autolink:false},
  addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\]$/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
 }).configure({nested:true}),Markdown.configure({markedOptions:{breaks:true}})]
 const $=id=>document.getElementById(id)
-import {header,normalize} from './fields.js'
+import {header,normalize,paintTag} from './fields.js'
 let choices={}
 let state,version,editors=[],folded=new Set(),timer,busy=false,dirty=false,conflict=false
 function toast(msg){$('toast').hidden=false;$('toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2400)}
@@ -137,10 +137,12 @@ function row(parent,r,i){
  function selectCell(f){
   r[f]??=''
   const sel=el(cell(),'select',tag(f,r[f]));sel.ariaLabel=state.columns.find(c=>c.id===f).title
-  for(const v of choices[f])sel.add(new Option(v||'未设置',v))
+  const col=state.columns.find(c=>c.id===f)
+  for(const v of choices[f])sel.add(paintTag(new Option(v||'未设置',v),col,v))
+  paintTag(sel,col,r[f])
   sel.value=r[f]
   sel.onchange=()=>{
-   r[f]=sel.value;sel.className=tag(f,r[f]);touch()
+   r[f]=sel.value;sel.className=tag(f,r[f]);paintTag(sel,col,r[f]);touch()
    if(state.group===f){folded.delete(r[f]);draw(r);toast('已移至「'+(r[f]||'未设置')+'」')}
   }
  }
@@ -249,7 +251,7 @@ function draw(target,focus=false){
  header(state,(added,moved)=>{
   if(!moved)folded.clear()
   save();draw()
-  if(moved)toast('已调整列顺序 · 可撤销')
+  if(moved===true)toast('已调整列顺序 · 可撤销')
   if(added){const sc=$('head').parentElement;sc.scrollLeft=sc.scrollWidth}
  })
  editors.forEach(e=>e.destroy());editors=[]
@@ -268,7 +270,7 @@ function draw(target,focus=false){
   const box=el(list,'section')
   if(field){
    const h=el(box,'div','group');h.tabIndex=0;h.role='button'
-   el(h,'span','muted',folded.has(v)?'▸':'▾');el(h,'span',tag(field,v),v||'未设置');el(h,'span','muted',items.length+' 条')
+   el(h,'span','muted',folded.has(v)?'▸':'▾');paintTag(el(h,'span',tag(field,v),v||'未设置'),state.columns.find(c=>c.id===field),v);el(h,'span','muted',items.length+' 条')
    h.onclick=()=>{folded.has(v)?folded.delete(v):folded.add(v);draw()}
    h.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();h.click()}}
    if(folded.has(v))continue

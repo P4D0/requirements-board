@@ -51,6 +51,18 @@ button:disabled{opacity:.45;cursor:default}
 #head .moving{opacity:.5;cursor:grabbing}
 #head [data-drop=before]{box-shadow:inset 3px 0 var(--blue)}
 #head [data-drop=after]{box-shadow:inset -3px 0 var(--blue)}
+#head button[data-field]:not(:nth-child(2)){position:relative}
+@media(max-width:759px){#head button[data-field]{position:relative}}
+.grip{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}
+.grip:hover,.resizing .grip:active{box-shadow:inset -3px 0 var(--blue)}
+.resizing *{cursor:col-resize!important;user-select:none!important}
+.head,section{width:var(--width);min-width:100%}
+.row time{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.swatch{flex:none;border:0;width:32px;height:32px;justify-content:center;font-weight:bold}
+#palette{position:fixed;inset:auto;margin:0;padding:13px;border:1px solid #dfe3ec;border-radius:12px;box-shadow:0 8px 28px #23304a26}
+#palette:popover-open{display:grid;grid-template-columns:repeat(10, min(22px,6vw));gap:min(10px,2vw)}
+#palette button{padding:0;aspect-ratio:1;border:0;border-radius:4px}
+#palette button:hover,#palette button[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:2px}
 </style>
 <main>
 <header><span class="brand"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 9h20M9 9v12M2 15h20"/></svg></span><h1>需求管理</h1><span class="muted" id="total"></span><span class="grow"></span><small id="saved"></small><button id="backup">导出备份</button><button id="restore">导入</button><input type="file" hidden id="file" accept=".json"><button class="primary" id="create">＋ 新建需求</button></header>
@@ -59,7 +71,7 @@ button:disabled{opacity:.45;cursor:default}
 <select id="group" aria-label="分组字段"><option value="s">按进度分组</option><option value="p">按优先级分组</option><option value="">不分组</option></select>
 <button id="reverse"></button><button class="plain" id="collapse">折叠全部</button><button class="plain" id="expand">展开全部</button></nav>
 <div class="scroll"><div class="grid head" id="head"></div><div id="list"></div></div>
-<footer>拖动列标题调整顺序。选中文字后粘贴网址即可添加链接，按住 ⌘ 或 Ctrl 点击打开。输入 <kbd>1.</kbd> 加空格开始编号，输入 <kbd>[]</kbd> 创建待办。回车继续，空行再按回车退出列表。</footer>
+<footer>拖动列标题排序，拖动右边缘调整列宽。选中文字后粘贴网址即可添加链接，按住 ⌘ 或 Ctrl 点击打开。输入 <kbd>1.</kbd> 加空格开始编号，输入 <kbd>[]</kbd> 创建待办。回车继续，空行再按回车退出列表。</footer>
 </main>
 <dialog id="fieldDialog">
 <form id="fieldForm">
@@ -69,5 +81,5 @@ button:disabled{opacity:.45;cursor:default}
 <div id="optionBox">选项<div id="options"></div><button type="button" id="moreOption" class="plain">＋ 添加选项</button></div>
 <div id="fieldError" role="alert"></div>
 <div class="flex"><button type="button" id="copyColumn">复制此列</button><span class="grow"></span><button type="button" id="cancelField">取消</button><button class="primary">保存</button></div>
-</form></dialog><div hidden id="toast" role="status"></div>
+</form><div id="palette" popover></div></dialog><div hidden id="toast" role="status"></div>
 <script>/*BUNDLE*/</script></html>

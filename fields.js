@@ -14,6 +14,7 @@ export function normalize(data){
  if(defaults.some(d=>!cols.some(c=>c.id===d.id&&c.type===d.type)))throw Error()
  for(const c of cols){
   const custom=!defaults.some(d=>d.id===c.id)
+  if(!Number.isFinite(c.width)||c.width<70||c.width>2400)delete c.width
   if(typeof c.title!=='string'||!c.title.trim()||!['text','select','time'].includes(c.type))throw Error()
   if(custom&&!/^c_[a-f0-9-]{36}$/.test(c.id))throw Error()
   if(c.type==='select'&&(!Array.isArray(c.options)||!c.options.length||c.options.some(v=>typeof v!=='string'||!v.trim())||new Set(c.options).size!==c.options.length))throw Error()
@@ -25,13 +26,88 @@ export function normalize(data){
  if(data.group!==''&&!cols.some(c=>c.id===data.group&&c.type==='select'))throw Error()
  return data
 }
-function option(value=''){
+const palette=[
+ '#eef1f7','#e1ecff','#dff3ff','#d9f4ec','#e1f4d9','#fff2bb','#fff0da','#ffe5de','#fce3ef','#eee7ff',
+ '#d9dfeb','#c6d9f3','#bce4fa','#afe4de','#b4eacd','#ffde70','#ffdaa9','#fac9bd','#f6c4df','#e0cfff',
+ '#747b87','#7eb1ff','#65c1ee','#71bfb4','#67cc70','#f9c700','#ffb337','#fa7152','#e671b3','#a388ee',
+ '#354159','#487bc1','#269fdf','#008d80','#16b96c','#e4b300','#ed9100','#ef502b','#df4191','#9161ff'
+]
+function colorIndex(col,i){
+ const saved=col?.colors?.[i]
+ if(Number.isInteger(saved)&&palette[saved])return saved
+ if(col?.id==='p')return [30,10,0,0][i]??i%10
+ return [6,7,9,3,1,4,0,5,8,2][i%10]
+}
+function paint(el,index){
+ const bg=palette[index]
+ const [r,g,b]=bg.slice(1).match(/../g).map(s=>(parseInt(s,16)/255)**2.2)
+ el.style.backgroundColor=bg
+ el.style.color=.2126*r+.7152*g+.0722*b<.19?'white':'#152034'
+}
+export function paintTag(el,col,value){
+ const i=col.options.indexOf(value)
+ if(i>=0)paint(el,colorIndex(col,i))
+ else {el.style.backgroundColor='';el.style.color=''}
+ return el
+}
+function swatch(input,index){
+ const btn=document.createElement('button')
+ btn.className='swatch';btn.type='button';btn.textContent='⌄';btn.title='选择选项颜色'
+ function set(i){input.dataset.color=i;paint(btn,i)}
+ set(index)
+ btn.onclick=()=>{
+  const box=$('palette')
+  box.replaceChildren()
+  palette.forEach((color,i)=>{
+   const item=document.createElement('button')
+   item.type='button';item.title=color;item.style.backgroundColor=color
+   item.setAttribute('aria-pressed',String(i===Number(input.dataset.color)))
+   item.onclick=()=>{set(i);box.hidePopover();btn.focus()}
+   box.append(item)
+  })
+  box.showPopover()
+  const rect=btn.getBoundingClientRect()
+  box.style.left=Math.max(6,Math.min(rect.left,innerWidth-box.offsetWidth-8))+'px'
+  box.style.top=(rect.bottom+box.offsetHeight+10<innerHeight?rect.bottom+5:rect.top-box.offsetHeight-5)+'px'
+ }
+ return btn
+}
+function resizeHandle(b,state,col,scroll,commit){
+ const grip=document.createElement('i')
+ grip.className='grip';grip.title='拖动调整列宽'
+ b.append(grip)
+ grip.onclick=e=>{e.stopPropagation();e.preventDefault()}
+ grip.onpointerdown=e=>{
+  if(e.button!==0)return
+  e.preventDefault();e.stopPropagation()
+  b.draggable=false
+  const start=e.clientX,idx=state.columns.indexOf(col)
+  const sizes=Array.from($('head').querySelectorAll('[data-field]'),n=>Math.round(n.getBoundingClientRect().width))
+  const original=sizes[idx],old=scroll.style.cssText
+  grip.setPointerCapture(e.pointerId)
+  document.body.classList.add('resizing')
+  grip.onpointermove=ev=>{
+   sizes[idx]=Math.max(70,Math.min(2400,original+ev.clientX-start))
+   scroll.style.setProperty('--tracks','44px '+sizes.map(w=>w+'px').join(' ')+' 38px')
+   scroll.style.setProperty('--width',84+sizes.reduce((a,b)=>a+b,0)+'px')
+  }
+  grip.onlostpointercapture=()=>{
+   document.body.classList.remove('resizing')
+   b.draggable=true
+   grip.onpointermove=grip.onlostpointercapture=null
+   if(original===sizes[idx]){scroll.style.cssText=old;return}
+   state.columns.forEach((c,i)=>c.width=sizes[i])
+   commit(false,'width')
+  }
+ }
+}
+function option(value='',col){
  const line=document.createElement('div'),input=document.createElement('input'),remove=document.createElement('button')
  line.className='flex'
  input.value=value;input.dataset.original=value;input.placeholder='输入选项名称';input.maxLength=60
  remove.type='button';remove.className='plain';remove.textContent='×';remove.title='移除选项'
  remove.onclick=()=>line.remove()
- line.append(input,remove);$('options').append(line)
+ line.append(swatch(input,colorIndex(col,$('options').children.length)),input,remove);$('options').append(line)
  return input
 }
 function edit(state,col,commit){
@@ -43,7 +119,7 @@ function edit(state,col,commit){
  title.value=col?.title||''
  type.value=col?.type||'text';type.disabled=!!col
  $('options').replaceChildren()
- col?.options?.forEach(v=>option(v))
+ col?.options?.forEach(v=>option(v,col))
  type.onchange=()=>{
   $('optionBox').hidden=type.value!=='select'
   if(type.value==='select'&&!$('options').children.length)option()
@@ -59,6 +135,7 @@ function edit(state,col,commit){
   if(state.columns.some(c=>c!==col&&c.title===next.title))return fail('列标题已使用，请换一个名称')
   if(next.type==='select'){
    const inputs=[...$('options').querySelectorAll('input')]
+   next.colors=inputs.map(i=>Number(i.dataset.color))
    next.options=inputs.map(i=>i.value.trim())
    if(!inputs.length||next.options.includes(''))return fail('请至少保留一个选项，并填写每个选项名称')
    if(new Set(next.options).size!==inputs.length)return fail('选项名称不能重复')
@@ -125,9 +202,10 @@ export function header(state,commit){
  const head=$('head'),scroll=head.parentElement,group=$('group')
  const widths={text:255,time:232,select:166}
  const fixed={name:'minmax(230px,1.18fr)',p:'95px',s:'153px',note:'minmax(250px,1.7fr)',updated:'154px',created:'154px'}
- const tracks=state.columns.map(c=>fixed[c.id]||widths[c.type]+'px')
+ const manual=state.columns.some(c=>c.width)
+ const tracks=state.columns.map(c=>manual?(c.width||widths[c.type])+'px':fixed[c.id]||widths[c.type]+'px')
  const extra=state.columns.filter(c=>c.id.startsWith('c_')).reduce((w,c)=>w+widths[c.type],0)
- scroll.style.setProperty('--width',1122+extra+'px')
+ scroll.style.setProperty('--width',(manual?84+tracks.reduce((sum,w)=>sum+parseInt(w),0):1122+extra)+'px')
  scroll.style.setProperty('--tracks','44px '+tracks.join(' ')+' 38px')
  bindDrag(head,state,commit)
  head.replaceChildren();group.replaceChildren()
@@ -136,6 +214,7 @@ export function header(state,commit){
   const b=document.createElement('button'),span=document.createElement('span')
   b.draggable=true;b.dataset.field=c.id
   span.textContent=c.title;b.append(span);b.title='编辑列 · '+c.title;b.onclick=()=>edit(state,c,commit);head.append(b)
+  resizeHandle(b,state,c,scroll,commit)
   if(c.type==='select')group.add(new Option('按'+c.title+'分组',c.id))
  }
  group.add(new Option('不分组',''))
