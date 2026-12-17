@@ -33,6 +33,8 @@ section{margin-top:12px}.group{height:42px;padding:0 14px;cursor:pointer;font-we
 select.tag{appearance:none;field-sizing:content;cursor:pointer}.s0{background:#fff0da;color:#995813}.s1{background:#ffe5de;color:#a34a35}.s2{background:#eee7ff;color:#7852b1}.s3{background:#d9f4ec;color:#147363}.s4{background:#e1ecff;color:#285fad}.s5{background:#e1f4d9;color:#427531}.s6,.blank,.p3{background:#f0f2f6;color:#788299}.p0{background:#354159;color:white}.p1{background:#d9dfeb;color:#344059}.p2{background:#eef1f7;color:#536079}
 .add{width:100%;border:0;border-radius:0;border-top:1px solid var(--line);color:#77839a;font-size:13px;padding:7px 14px}
 .del{opacity:0}.row:hover .del,.del:focus{opacity:1;color:#b83a3a}
+/* The board setting overrides pasted line heights without rewriting rich text. */
+#list .row .cell,#list .row .cell :is(.tiptap,.tiptap *,input,select){line-height:var(--line-spacing,2)!important}
 .note{display:block;padding:0;overflow-wrap:anywhere;cursor:text}.tiptap{outline:none;min-height:42px;padding:10px 12px}
 p,ol,ul{margin:0}ol,ul{padding-left:24px}ol li::marker{color:var(--blue)}ul[data-type=taskList]{list-style:none;padding:0}li[data-checked]{display:flex;gap:7px}li[data-checked]>label{display:flex}li>div{min-width:0;flex:1}input[type=checkbox]{accent-color:var(--blue);width:15px;height:15px;margin:4px 0 0;cursor:pointer}li[data-checked=true]>div>p{text-decoration:line-through;color:#8b93a3}
 .note.empty:hover:not(:focus-within) .tiptap:before{content:'点击填写详情';color:#abb3c2;float:left;pointer-events:none;font-size:13px}

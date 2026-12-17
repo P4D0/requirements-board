@@ -16,6 +16,10 @@ def connect():
     with contextlib.closing(sqlite3.connect(db)) as c, c:
         yield c
 def write(c,s,version):
+    if 'lineSpacing' in s:
+        spacing=s['lineSpacing']
+        if spacing not in (1,1.25,1.5,1.75,2,2.5,3):spacing=2
+        c.execute('REPLACE INTO board_layout VALUES(1,?)',(spacing,))
     columns=s.get('columns',[])
     c.execute('REPLACE INTO fields VALUES(1,?)',(encode(columns).decode(),))
     c.execute('DELETE FROM cell_data')
@@ -32,12 +36,14 @@ def read(c):
     for pos,values in c.execute('SELECT * FROM cell_data'):
         rows[pos].update(json.loads(values))
     cols=c.execute('SELECT definitions FROM fields').fetchone()
-    return dict(version=v,state=dict(rows=rows,group=g,reverse=bool(r),columns=json.loads(cols[0]) if cols else []))
+    layout=c.execute('SELECT line_spacing FROM board_layout WHERE id=1').fetchone()
+    return dict(version=v,state=dict(lineSpacing=layout[0] if layout else 2,rows=rows,group=g,reverse=bool(r),columns=json.loads(cols[0]) if cols else []))
 with connect() as c:
     c.execute('CREATE TABLE IF NOT EXISTS requirements(pos INTEGER PRIMARY KEY,name TEXT,priority TEXT,progress TEXT,note TEXT,rich TEXT,created TEXT,updated TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY,version INTEGER,grouping TEXT,reverse INTEGER)')
     c.execute('CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY,definitions TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS cell_data(pos INTEGER PRIMARY KEY,content TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS board_layout(id INTEGER PRIMARY KEY,line_spacing REAL)')
     c.execute('CREATE TABLE IF NOT EXISTS appearance(id INTEGER PRIMARY KEY,theme TEXT)')
     if not c.execute('SELECT * FROM settings').fetchone():
         write(c,json.loads((root/'seed.json').read_text()),0)
