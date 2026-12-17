@@ -23,12 +23,12 @@ select.tag{appearance:none;field-sizing:content;cursor:pointer}.s0{background:#f
 .note{display:block;padding:0;overflow-wrap:anywhere;cursor:text}.tiptap{outline:none;min-height:42px;padding:10px 12px}
 p,ol,ul{margin:0}ol,ul{padding-left:24px}ol li::marker{color:var(--blue)}ul[data-type=taskList]{list-style:none;padding:0}li[data-checked]{display:flex;gap:7px}li[data-checked]>label{display:flex}li>div{min-width:0;flex:1}input[type=checkbox]{accent-color:var(--blue);width:15px;height:15px;margin:4px 0 0;cursor:pointer}li[data-checked=true]>div>p{text-decoration:line-through;color:#8b93a3}
 .note.empty:hover:not(:focus-within) .tiptap:before{content:'点击填写详情';color:#abb3c2;float:left;pointer-events:none;font-size:13px}
-.name{width:100%;resize:none;border:none;outline:none;background:transparent;font:inherit;field-sizing:content;min-height:22px;padding:0}
+.nameCell{display:grid;grid-template-columns:minmax(0,1fr)}.nameCell .name{align-content:center;min-width:0;padding:8px 12px}
 footer{padding:12px 0;color:#77839a;font-size:13px}kbd{border:1px solid #dce1eb;background:white;border-radius:4px;padding:1px 5px}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#23304a;color:white;padding:9px 17px;border-radius:8px;z-index:5}
 @media(max-width:850px){main{padding:15px}.scroll{max-height:65vh}.del{opacity:1}.search{width:155px}}
 .tiptap ol ol{list-style-type:lower-alpha}.tiptap ol ol ol{list-style-type:lower-roman}.tiptap ol[type="1"]{list-style-type:decimal}.tiptap ol[type="a"]{list-style-type:lower-alpha}.tiptap ol[type="i"]{list-style-type:lower-roman}
-.tiptap table{border-collapse:collapse;min-width:100%}.tiptap td,.tiptap th{border:1px solid #d6dce5;padding:4px;vertical-align:top;min-width:85px}.note{overflow:auto}.tiptap mark{background:#fff7a8}.tiptap a{color:#3956c9;text-decoration:underline}.row:has(.note li)>.cell:not(.note){align-items:flex-start}.tiptap p:has(br:only){min-height:1em}
+.tiptap table{border-collapse:collapse;min-width:100%}.tiptap td,.tiptap th{border:1px solid #d6dce5;padding:4px;vertical-align:top;min-width:85px}.note{overflow:auto}.tiptap mark{background:#fff7a8}.tiptap a{color:#3956c9;text-decoration:underline}.tiptap p:has(br:only){min-height:1em}
 .grid{grid-template-columns:var(--tracks);min-width:0}.head,section{min-width:var(--width);overflow:clip}
 .head button{border:0;border-radius:0;border-left:1px solid #dfe4ef;background:#eff2f8;justify-content:space-between;min-width:0}
 .head button:hover{background:#e1e7f8;color:var(--blue)}.head button span{overflow:hidden;text-overflow:ellipsis}.head button:after{content:'⌄';opacity:.65}
