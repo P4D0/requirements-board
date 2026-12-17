@@ -1,3 +1,5 @@
+import {sinkListItem} from '@tiptap/pm/schema-list'
+import {createChainableState} from '@tiptap/core'
 import {TextSelection} from '@tiptap/pm/state'
 import {Fragment} from '@tiptap/pm/model'
 
@@ -25,11 +27,10 @@ function lineAt($pos){
  return {depth,list,item,index,orderedDepth,start:$pos.before(depth-1)}
 }
 
-function replaceLine(editor,line,keep,blank=false){
+function replaceLine(tr,line,keep,blank=false){
  const {list,item,index,orderedDepth,start}=line
  const before=list.content.content.slice(0,index),after=list.content.content.slice(index+1)
  const tail=item.content.content.slice(1),blocks=[]
- const tr=editor.state.tr
  let caret
  if(keep){
   before.push(item.copy(Fragment.from(item.firstChild)))
@@ -73,15 +74,15 @@ export function listBoundary(editor,event){
  }else if(!((event.key==='Backspace'&&!$from.parentOffset)||
    (empty&&(event.key==='Enter'||event.key==='Delete'))))return false
  if(line.item.childCount===1)return false
- editor.view.dispatch(replaceLine(editor,line,false,!line.item.firstChild.content.size))
+ editor.view.dispatch(replaceLine(editor.state.tr,line,false,!line.item.firstChild.content.size))
  return true
 }
 
 // Lift one line, leaving the following siblings and deeper blocks at their
 // original horizontal positions, even if the inner list isn't the last block.
-function liftLine(editor,line){
+function liftLine(tr,line){
  const {depth,list,item,index,orderedDepth}=line
- const tr=editor.state.tr,{$from}=tr.selection
+ const {$from}=tr.selection
  const parent=$from.node(depth-2),at=$from.index(depth-2)
  const prefix=parent.content.content.slice(0,at)
  if(index)prefix.push(list.copy(list.content.cutByIndex(0,index)))
@@ -96,13 +97,12 @@ function liftLine(editor,line){
  const pos=$from.before(depth-2)
  tr.replaceWith(pos,$from.after(depth-2),[left,right])
  tr.setSelection(TextSelection.create(tr.doc,pos+left.nodeSize+2+$from.parentOffset))
- editor.view.dispatch(tr)
 }
 
 // A detached list still has real indentation. Reduce it for this item only.
-function liftDetached(editor,line){
+function liftDetached(tr,line){
  const {list,index,start,item,orderedDepth}=line
- const tr=editor.state.tr,blocks=[]
+ const blocks=[]
  if(index)blocks.push(list.copy(list.content.cutByIndex(0,index)))
  const pos=start+(blocks[0]?.nodeSize||0)+3+tr.selection.$from.parentOffset
  const indent=list.attrs.indent-1
@@ -117,37 +117,59 @@ function liftDetached(editor,line){
  if(index+1<list.childCount)blocks.push(list.copy(list.content.cutByIndex(index+1,list.childCount)))
  tr.replaceWith(start,start+list.nodeSize,blocks)
  tr.setSelection(TextSelection.create(tr.doc,pos))
- editor.view.dispatch(tr)
 }
 
-export function indentLine(editor,outdent){
- const {$from}=editor.state.selection
+function moveLine(state,tr,outdent){
+ const {$from}=tr.selection
  const line=lineAt($from)
  const depth=line?.depth??$from.depth
  if(!depth)return
  const node=$from.node(depth),level=node.attrs.indent||0
  const nested=line&&depth>2&&isItem($from.node(depth-2))
  if(outdent&&!level){
-  if(line?.list.attrs.indent)return liftDetached(editor,line)
-  if(nested)liftLine(editor,line)
+  if(line?.list.attrs.indent)return liftDetached(tr,line)
+  if(nested)liftLine(tr,line)
   return
  }
- const chain=editor.chain()
- if(line&&node.childCount>1){
-  // Split off descendants before moving this line. Use one undo transaction.
-  const split=replaceLine(editor,line,true)
-  chain.command(({tr})=>{
-   for(const step of split.steps)tr.step(step)
-   tr.setSelection(TextSelection.create(tr.doc,split.selection.from))
-   return true
-  })
+ if(line&&node.childCount>1)replaceLine(tr,line,true)
+ if(line&&!level&&line.index&&!line.list.child(line.index-1).attrs.indent){
+  const current=createChainableState({state,transaction:tr})
+  if(sinkListItem(node.type)(current,()=>{}))return
  }
- if(line&&!level){
-  if(line.index&&!line.list.child(line.index-1).attrs.indent)
-   return chain.sinkListItem(node.type.name).run()
+ if('indent' in node.attrs)tr.setNodeAttribute($from.before(depth),'indent',level+(outdent?-1:1))
+}
+
+// List moves replace whole subtrees but preserve the order and text of blocks.
+// Track both selection endpoints by block index so reverse selections survive too.
+function textBlocks(doc){
+ const result=[]
+ doc.descendants((node,pos)=>{
+  if(node.isTextblock){
+   result.push({start:pos+1,end:pos+1+node.content.size})
+   return false
+  }
+ })
+ return result
+}
+export function indentLine(editor,outdent){
+ const {state}=editor,{tr,selection}=state
+ if(selection.empty){
+  moveLine(state,tr,outdent)
+ }else{
+  let blocks=textBlocks(tr.doc)
+  const first=blocks.findIndex(b=>b.end>=selection.from)
+  const last=blocks.findLastIndex(b=>b.start<=selection.to)
+  if(first<0||last<first)return
+  const a=Math.max(0,selection.from-blocks[first].start)
+  const b=Math.min(selection.to,blocks[last].end)-blocks[last].start
+  for(let i=first;i<=last;i++){
+   tr.setSelection(TextSelection.create(tr.doc,blocks[i].start))
+   const steps=tr.steps.length
+   moveLine(state,tr,outdent)
+   if(tr.steps.slice(steps).some(step=>step.getMap().ranges.length))blocks=textBlocks(tr.doc)
+  }
+  const from=blocks[first].start+a,to=blocks[last].start+b
+  tr.setSelection(selection.anchor>selection.head?TextSelection.create(tr.doc,to,from):TextSelection.create(tr.doc,from,to))
  }
- chain.command(({tr})=>{
-  tr.setNodeAttribute($from.before(depth),'indent',level+(outdent?-1:1))
-  return true
- }).run()
+ if(tr.docChanged)editor.view.dispatch(tr)
 }

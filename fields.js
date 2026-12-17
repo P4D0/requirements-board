@@ -1,3 +1,4 @@
+import {richId} from './gridPaste.js'
 const $=id=>document.getElementById(id)
 const defaults=[
  {id:'name',title:'名称',type:'text'},
@@ -10,10 +11,13 @@ const defaults=[
 export function normalize(data){
  if(!data.columns?.length)data.columns=structuredClone(defaults)
  const cols=data.columns
- if(!Array.isArray(cols)||!Array.isArray(data.rows)||typeof data.reverse!=='boolean'||cols.length<6||new Set(cols.map(c=>c.id)).size!==cols.length)throw Error()
- if(defaults.some(d=>!cols.some(c=>c.id===d.id&&c.type===d.type)))throw Error()
+ if(!Array.isArray(cols)||!Array.isArray(data.rows)||typeof data.reverse!=='boolean'||!cols.length||new Set(cols.map(c=>c.id)).size!==cols.length)throw Error()
+ // Keep legacy storage slots available when importing a minimal board into board 1.
+ for(const row of data.rows)for(const field of defaults)row[field.id]??=''
  for(const c of cols){
-  const custom=!defaults.some(d=>d.id===c.id)
+  const builtin=defaults.find(d=>d.id===c.id)
+  if(builtin&&builtin.type!==c.type)throw Error()
+  const custom=!builtin
   if(!Number.isFinite(c.width)||c.width<70||c.width>2400)delete c.width
   if(typeof c.title!=='string'||!c.title.trim()||!['text','select','time'].includes(c.type))throw Error()
   if(custom&&!/^c_[a-f0-9-]{36}$/.test(c.id))throw Error()
@@ -88,7 +92,7 @@ function resizeHandle(b,state,col,scroll,commit){
   b.draggable=false
   const start=e.clientX,idx=state.columns.indexOf(col)
   const sizes=Array.from($('head').querySelectorAll('[data-field]'),n=>Math.round(n.getBoundingClientRect().width))
-  const fill=col.id==='note'?'name':'note'
+  const fill=state.columns.find(c=>c.id!==col.id&&c.id==='note')?.id||state.columns.find(c=>c!==col)?.id
   const original=sizes[idx],old=scroll.style.cssText
   grip.setPointerCapture(e.pointerId)
   document.body.classList.add('resizing')
@@ -117,6 +121,22 @@ function option(value='',col){
 }
 function edit(state,col,commit){
  const type=$('fieldType'),title=$('fieldTitle'),dialog=$('fieldDialog')
+ $('deleteColumn').hidden=!col
+ $('deleteColumn').onclick=()=>{
+  const last=state.columns.length===1
+  if(state.group===col.id)state.group=''
+  state.columns.splice(state.columns.indexOf(col),1)
+  const replacement=last?{id:'c_'+crypto.randomUUID(),title:'名称',type:'text'}:null
+  if(last)state.columns.push(replacement)
+  for(const row of state.rows){
+   if(col.id.startsWith('c_'))delete row[col.id]
+   else row[col.id]=''
+   if(col.type==='text')delete row[richId(col.id)]
+   if(last)row[replacement.id]=''
+  }
+  dialog.close()
+  commit(false,'deleted')
+ }
  $('copyColumn').hidden=!col
  $('copyColumn').dataset.field=col?.id||''
  $('fieldHeading').textContent=col?'编辑列':'新增列'
@@ -221,12 +241,13 @@ export function header(state,commit){
  const fixed={name:'minmax(230px,1.18fr)',p:'95px',s:'153px',note:'minmax(250px,1.7fr)',updated:'154px',created:'154px'}
  const manual=state.columns.some(c=>c.width)
  if(manual){
-  const fill=state.columns.find(c=>c.fill)?.id||'note'
+  const fill=state.columns.find(c=>c.fill)?.id
   fitColumns(scroll,state.columns,state.columns.map(c=>c.width||widths[c.type]),fill)
  }else{
-  const tracks=state.columns.map(c=>fixed[c.id]||widths[c.type]+'px')
-  const extra=state.columns.filter(c=>c.id.startsWith('c_')).reduce((w,c)=>w+widths[c.type],0)
-  scroll.style.setProperty('--width',1118+extra+'px')
+  const flexible=state.columns.some(c=>c.id==='name'||c.id==='note')
+  const tracks=state.columns.map(c=>fixed[c.id]||(!flexible&&c.type==='text'?'minmax(255px,1fr)':widths[c.type]+'px'))
+  const minimum=state.columns.reduce((sum,c)=>sum+({name:230,note:250,p:95,s:153,created:154,updated:154}[c.id]||widths[c.type]),82)
+  scroll.style.setProperty('--width',minimum+'px')
   scroll.style.setProperty('--tracks','44px '+tracks.join(' ')+' 38px')
  }
  bindDrag(head,state,commit)

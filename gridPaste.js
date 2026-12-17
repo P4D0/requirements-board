@@ -169,7 +169,7 @@ export function applyGrid(state,grid,start,positions,extensions,stamp,bounded=fa
   for(const [i,line] of grid.entries()){
    let row=next.rows[positions[i]]
    if(!row){
-    row={name:'',note:'',p:'',s:next.columns.find(c=>c.id==='s').options[0],created:stamp,updated:stamp}
+    row={name:'',note:'',p:'',s:next.columns.find(c=>c.id==='s')?.options[0]||'',created:stamp,updated:stamp}
     for(const col of next.columns)if(col.id.startsWith('c_'))row[col.id]=''
     if(group)row[group]=anchor[group]
     next.rows.push(row)

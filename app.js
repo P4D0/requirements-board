@@ -402,7 +402,7 @@ async function start(){
 function now(){return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())}
 function el(parent,tag,cls='',text=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n}
 function add(field,value){
- const r={name:'',s:choices.s[0],p:'',note:'',updated:now(),created:now()}
+ const r={name:'',s:choices.s?.[0]||'',p:'',note:'',updated:now(),created:now()}
  for(const c of state.columns)if(c.id.startsWith('c_'))r[c.id]=''
  if(field)r[field]=value
  state.rows.push(r);$('query').value='';folded.delete(r[state.group]);save();draw(r,true)
@@ -426,7 +426,7 @@ function row(parent,r,i){
    if(state.group===f){redrawAfterMove(line);toast('已移至「'+(r[f]||'未设置')+'」')}
   }
  }
- function touch(source){updated.textContent=r.updated=now();save(source)}
+ function touch(source){r.updated=now();if(updated)updated.textContent=r.updated;save(source)}
  for(const c of state.columns){
   const f=c.id
   if(f==='name')nameCell=el(line,'div','cell note nameCell')
@@ -443,12 +443,14 @@ function row(parent,r,i){
  }
  const del=el(line,'button','plain del','×');del.title='删除记录'
  del.onclick=()=>{if(confirm('删除「'+(r.name||'未命名记录')+'」？')){state.rows.splice(state.rows.indexOf(r),1);save();draw()}}
- const name=richCell(nameCell,'name','c_name_rich')
- name.classList.add('name')
- name.addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();name.blur()}
- },true)
- richCell(note,'note','rich')
+ if(nameCell){
+  const name=richCell(nameCell,'name','c_name_rich')
+  name.classList.add('name')
+  name.addEventListener('keydown',e=>{
+   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();name.blur()}
+  },true)
+ }
+ if(note)richCell(note,'note','rich')
  function richCell(note,key,rich){
  const isName=key==='name'
  const initial=r[rich]||(isName?{type:'doc',content:[{type:'paragraph',content:r.name?[{type:'text',text:r.name}]:[]}]}:r[key]||'')
@@ -491,7 +493,7 @@ function row(parent,r,i){
  note.classList.toggle('empty',editor.isEmpty);editors.push(editor)
  return editor.view.dom
  }
- return name
+ return line.querySelector('.tiptap,select,input')||line
 }
 const visiblePositions=()=>Array.from($('list').querySelectorAll('.row'),line=>Number(line.dataset.pos))
 $('copyColumn').onclick=async()=>{
@@ -583,6 +585,7 @@ function draw(target,focus=false){
   if(!moved)folded.clear()
   save();draw()
   if(moved===true)toast('已调整列顺序 · 可撤销')
+  if(moved==='deleted')toast('已删除列 · 可撤销')
   if(added){const sc=$('head').parentElement;sc.scrollLeft=sc.scrollWidth}
  })
  editors.forEach(e=>e.destroy());editors=[]
@@ -607,9 +610,13 @@ function draw(target,focus=false){
    if(folded.has(v))continue
   }
   items.forEach((r,i)=>{const input=row(box,r,i);if(r===target)dest=input})
-  el(el(box,'div','addRow'),'button','add','＋  添加记录').onclick=()=>add(field,v)
+  el(el(box,'div','addRow'),'button','add','＋  添加行').onclick=()=>add(field,v)
  }
- if(!rows.length)el(list,'section','group',q?'没有匹配的记录':'点击「新建记录」开始记录')
+ if(!rows.length){
+  const box=el(list,'section')
+  if(q)el(box,'div','group','没有匹配的记录')
+  el(box,'button','add','＋  添加行').onclick=()=>add()
+ }
  if(dest){const sc=$('head').parentElement
   const x=sc.scrollLeft
   dest.scrollIntoView({block:'center',container:'nearest',inline:'nearest'})
@@ -632,7 +639,6 @@ themeSelect.onchange=async()=>{
   toast('外观未保存，已恢复原设置')
  }finally{themeSelect.disabled=false}
 }
-$('create').onclick=()=>add()
 $('query').oninput=()=>draw()
 $('group').onchange=e=>{state.group=e.target.value;folded.clear();save();draw()}
 $('reverse').onclick=()=>{state.reverse=!state.reverse;save();draw()}

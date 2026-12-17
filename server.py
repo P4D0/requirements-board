@@ -1,4 +1,4 @@
-import re,json,os,sqlite3,datetime,contextlib,sys
+import uuid,re,json,os,sqlite3,datetime,contextlib,sys
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 
@@ -119,7 +119,8 @@ class Handler(BaseHTTPRequestHandler):
                             if type(target)!=int or not 0<target<10**15:return self.reply(400,{})
                             if not c.execute('UPDATE boards SET name=? WHERE id=?',(name,target)).rowcount:return self.reply(404,{})
                         else:
-                            empty=dict(group='s',reverse=False,lineSpacing=2,rows=[],columns=[])
+                            first=dict(id='c_'+str(uuid.uuid4()),title='名称',type='text')
+                            empty=dict(group='',reverse=False,lineSpacing=2,rows=[],columns=[first])
                             target=c.execute('INSERT INTO boards(name,version,content) VALUES(?,0,?)',(name,encode(empty).decode())).lastrowid
                 except sqlite3.IntegrityError:return self.reply(409,{})
                 return self.reply(200,dict(id=target,name=name))
