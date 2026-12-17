@@ -293,7 +293,7 @@ document.addEventListener('beforeinput',e=>{
  }
 },true)
 document.addEventListener('keydown',e=>{
- if(e.isComposing||e.keyCode===229||e.altKey||$('fieldDialog').open||e.target===$('query')||!current)return
+ if(e.isComposing||e.keyCode===229||e.altKey||$('fieldDialog').open||$('boardDialog').open||e.target===$('query')||!current)return
  if(!(e.ctrlKey||e.metaKey)){
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','Enter','Tab'].includes(e.key))lastInput=null
   return
@@ -303,6 +303,66 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();e.stopImmediatePropagation()
  travel(key==='y'||e.shiftKey)
 },true)
+const boardId=location.pathname==='/'?1:Number(location.pathname.split('/').pop())
+const stateUrl=boardId===1?'/state':'/state/'+boardId
+const boardSelect=$('boardSelect'),boardDialog=$('boardDialog')
+let boardName
+function showBoards(boards){
+ boardSelect.replaceChildren(...boards.map(b=>new Option(b.name,b.id)))
+ boardSelect.value=String(boardId)
+ boardName=boardSelect.selectedOptions[0].text
+ document.title=boardName+' · 需求管理'
+}
+async function switchBoard(id){
+ boardSelect.value=String(boardId)
+ if(id===boardId)return
+ const main=document.querySelector('main')
+ main.inert=true
+ while(busy)await new Promise(resolve=>setTimeout(resolve,40))
+ if(dirty){
+  main.inert=false
+  toast('当前表格尚未保存，请先重试保存或导出备份')
+  return
+ }
+ location.assign(id===1?'/':'/board/'+id)
+}
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
+boardSelect.onchange=()=>switchBoard(Number(boardSelect.value))
+function editBoard(rename){
+ $('boardHeading').textContent=rename?'重命名表格':'新建表格'
+ $('boardSubmit').textContent=rename?'保存':'创建'
+ $('boardName').value=rename?boardName:''
+ $('boardError').textContent=''
+ boardDialog.showModal()
+ $('boardName').select()
+ $('boardForm').onsubmit=async event=>{
+  event.preventDefault()
+  const name=$('boardName').value.trim()
+  if(!name){$('boardError').textContent='请输入表格名称';return}
+  $('boardSubmit').disabled=$('boardCancel').disabled=true
+  try{
+   const response=await fetch('/boards',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(rename?{id:boardId,name}:{name})})
+   if(response.status===409){$('boardError').textContent='已有同名表格，请换一个名称';return}
+   if(!response.ok)throw Error()
+   const result=await response.json()
+   boardDialog.close()
+   if(rename){
+    boardName=name
+    boardSelect.selectedOptions[0].text=name
+    document.title=name+' · 需求管理'
+   }else{
+    boardSelect.add(new Option(name,result.id))
+    await switchBoard(result.id)
+   }
+  }catch{$('boardError').textContent='表格未保存，请重试'}
+  finally{$('boardSubmit').disabled=$('boardCancel').disabled=false}
+ }
+}
+boardDialog.oncancel=e=>{if($('boardSubmit').disabled)e.preventDefault()}
+$('boardCancel').onclick=()=>boardDialog.close()
+$('newBoard').onclick=()=>editBoard(false)
+$('renameBoard').onclick=()=>editBoard(true)
 async function persist(){
  dirty=true
  if(busy||conflict)return
@@ -311,7 +371,7 @@ async function persist(){
  try{
   while(dirty){
    dirty=false
-   const r=await fetch('/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,version})})
+   const r=await fetch(stateUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,version})})
    if(!r.ok){conflict=r.status===409;throw Error()}
    version=(await r.json()).version
   }
@@ -326,9 +386,11 @@ window.onbeforeunload=e=>{if(dirty||busy){e.preventDefault();e.returnValue=true}
 async function start(){
  document.querySelector('main').inert=true
  try{
-  const r=await fetch('/state',{cache:'no-store'})
+  const r=await fetch(stateUrl,{cache:'no-store'})
   if(!r.ok)throw Error()
-  ;({state,version}=await r.json())
+  const data=await r.json()
+  ;({state,version}=data)
+  showBoards(data.boards)
   normalize(state)
   current=JSON.stringify(state)
   historyButtons()
@@ -577,7 +639,7 @@ $('reverse').onclick=()=>{state.reverse=!state.reverse;save();draw()}
 $('collapse').onclick=()=>{folded=new Set(choices[state.group]);draw()}
 $('expand').onclick=()=>{folded.clear();draw()}
 $('backup').onclick=()=>{
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='需求管理-'+now().replace(/\D/g,'')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download=boardName+'-'+now().replace(/\D/g,'')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
 $('restore').onclick=()=>$('file').click()
 $('file').onchange=async e=>{

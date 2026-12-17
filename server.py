@@ -1,4 +1,4 @@
-import json,os,sqlite3,datetime,contextlib,sys
+import re,json,os,sqlite3,datetime,contextlib,sys
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 
@@ -45,8 +45,27 @@ with connect() as c:
     c.execute('CREATE TABLE IF NOT EXISTS cell_data(pos INTEGER PRIMARY KEY,content TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS board_layout(id INTEGER PRIMARY KEY,line_spacing REAL)')
     c.execute('CREATE TABLE IF NOT EXISTS appearance(id INTEGER PRIMARY KEY,theme TEXT)')
+    # Board 1 continues to use the original tables, including for older clients.
+    c.execute('CREATE TABLE IF NOT EXISTS boards(id INTEGER PRIMARY KEY,name TEXT UNIQUE COLLATE NOCASE,version INTEGER,content TEXT)')
+    c.execute("INSERT INTO boards SELECT 1,'默认表格',0,NULL WHERE NOT EXISTS(SELECT 1 FROM boards WHERE id=1)")
     if not c.execute('SELECT * FROM settings').fetchone():
         write(c,json.loads((root/'seed.json').read_text()),0)
+def board_id(path):
+    if path=='/state':return 1
+    match=re.fullmatch(r'/state/([1-9][0-9]{0,14})',path)
+    return int(match[1]) if match else None
+
+def board_state(c,bid):
+    if bid==1:
+        result=read(c)
+    else:
+        c.execute('BEGIN')
+        row=c.execute('SELECT version,content FROM boards WHERE id=?',(bid,)).fetchone()
+        if not row:return None
+        result=dict(version=row[0],state=json.loads(row[1]))
+    result['boards']=[dict(id=i,name=n) for i,n in c.execute('SELECT id,name FROM boards ORDER BY id')]
+    return result
+
 def backup(c):
     dest=data/(str(datetime.date.today())+'.sqlite3')
     if not dest.exists():
@@ -65,17 +84,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_GET(self):
         if self.headers.get('Host')!=origin[7:]:return self.reply(403,{})
-        if self.path=='/':
+        if self.path=='/' or re.fullmatch(r'/board/[1-9][0-9]{0,14}',self.path):
             with connect() as c:
                 pref=c.execute('SELECT theme FROM appearance WHERE id=1').fetchone()
             theme=pref[0] if pref and pref[0] in ('light','dark') else 'system'
             page=(root/'board.html').read_bytes().replace(b'data-theme="system"',b'data-theme="'+theme.encode()+b'"',1)
             return self.reply(200,page,True)
-        if self.path=='/state':
-            with connect() as c:return self.reply(200,read(c))
+        bid=board_id(self.path)
+        if bid:
+            with connect() as c:result=board_state(c,bid)
+            return self.reply(200,result) if result else self.reply(404,{})
         self.reply(404,{})
     def do_POST(self):
-        if self.headers.get('Host')!=origin[7:] or (self.path not in ('/state','/theme') or self.headers.get('Origin')!=origin or self.headers.get_content_type()!='application/json'):return self.reply(403,{})
+        bid=board_id(self.path)
+        if not bid and self.path not in ('/boards','/theme'):return self.reply(404,{})
+        if self.headers.get('Host')!=origin[7:] or self.headers.get('Origin')!=origin or self.headers.get_content_type()!='application/json':return self.reply(403,{})
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<=16000000:return self.reply(413,{})
@@ -85,15 +108,36 @@ class Handler(BaseHTTPRequestHandler):
                 if theme not in ('system','light','dark'):return self.reply(400,{})
                 with connect() as c:c.execute('REPLACE INTO appearance VALUES(1,?)',(theme,))
                 return self.reply(200,dict(theme=theme))
+            if self.path=='/boards':
+                name=body.get('name')
+                if not isinstance(name,str) or not 1<=len(name.strip())<=40:return self.reply(400,{})
+                name=name.strip()
+                try:
+                    with connect() as c:
+                        if 'id' in body:
+                            target=body['id']
+                            if type(target)!=int or not 0<target<10**15:return self.reply(400,{})
+                            if not c.execute('UPDATE boards SET name=? WHERE id=?',(name,target)).rowcount:return self.reply(404,{})
+                        else:
+                            empty=dict(group='s',reverse=False,lineSpacing=2,rows=[],columns=[])
+                            target=c.execute('INSERT INTO boards(name,version,content) VALUES(?,0,?)',(name,encode(empty).decode())).lastrowid
+                except sqlite3.IntegrityError:return self.reply(409,{})
+                return self.reply(200,dict(id=target,name=name))
             s=body['state']
             if not s.get('columns'):return self.reply(409,{})
             groups={f['id'] for f in s['columns'] if f['type']=='select'}
             if s['group'] not in groups|{''} or not isinstance(s['rows'],list):raise ValueError()
             with connect() as c:
                 c.execute('BEGIN IMMEDIATE')
-                v=c.execute('SELECT version FROM settings').fetchone()[0]
-                if v!=body['version']:return self.reply(409,{})
-                write(c,s,v+1)
+                if bid==1:
+                    v=c.execute('SELECT version FROM settings').fetchone()[0]
+                    if v!=body['version']:return self.reply(409,{})
+                    write(c,s,v+1)
+                else:
+                    v=body['version']
+                    if type(v)!=int or not 0<=v<10**15:return self.reply(400,{})
+                    if not c.execute('UPDATE boards SET version=version+1,content=? WHERE id=? AND version=?',
+                                     (encode(s).decode(),bid,v)).rowcount:return self.reply(409,{})
             try:
                 with connect() as c:backup(c)
             except (OSError,sqlite3.Error) as e:
