@@ -1,3 +1,4 @@
+import {readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
 import {extras,htmlPaste} from './rich.js'
 import {Editor,wrappingInputRule} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -6,7 +7,7 @@ import TaskList from '@tiptap/extension-task-list'
 import {Markdown} from '@tiptap/markdown'
 const extensions=[StarterKit.configure({link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,TaskList,TaskItem.extend({
  addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\]$/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
-}).configure({nested:true}),Markdown]
+}).configure({nested:true}),Markdown.configure({markedOptions:{breaks:true}})]
 const $=id=>document.getElementById(id)
 import {header,normalize} from './fields.js'
 let choices={}
@@ -189,7 +190,7 @@ function row(parent,r,i){
   }
   const t=text
   if(!t)return false
-  const md=t.replace(/^(\s*)(?:- )?\[([ xX]?)\]\s*/gm,(_,indent,x)=>indent+'- ['+(x.toLowerCase()||' ')+'] ')
+  const md=markdownTasks(t)
   return editor.commands.insertContent(md,{contentType:'markdown'})
  }},
  onUpdate:({editor})=>{r[rich]=editor.getJSON();r[key]=editor.getText();note.classList.toggle('empty',editor.isEmpty);touch(editor)}})
@@ -198,6 +199,41 @@ function row(parent,r,i){
  }
  return name
 }
+const visiblePositions=()=>Array.from($('list').querySelectorAll('.row'),line=>Number(line.dataset.pos))
+$('copyColumn').onclick=async()=>{
+ const col=state.columns.find(c=>c.id===$('copyColumn').dataset.field)
+ const positions=visiblePositions()
+ if(!positions.length)return
+ try{
+  await copyColumn(state,col,positions,extensions)
+  $('fieldDialog').close()
+  toast('已复制「'+col.title+'」的 '+positions.length+' 格')
+ }catch{alert('复制失败，请检查浏览器剪贴板权限')}
+}
+$('list').addEventListener('paste',event=>{
+ const cell=event.target.closest('.row > .cell')
+ if(!cell||!event.clipboardData||cell.tagName==='TIME')return
+ const start=[...cell.parentElement.children].indexOf(cell)-1
+ const mode=$('pasteMode').value
+ if(mode==='auto'&&event.target.closest('.tiptap table'))return
+ let grid
+ try{
+  grid=readGrid(event.clipboardData,mode)
+ }catch(e){event.preventDefault();event.stopPropagation();toast(e.message);return}
+ if(!grid?.length)return
+ event.preventDefault();event.stopPropagation()
+ const positions=visiblePositions()
+ const offset=positions.indexOf(Number(cell.parentElement.dataset.pos))
+ if(offset<0)return
+ try{
+  const {next,width,added}=applyGrid(state,grid,start,positions.slice(offset),extensions,now())
+  state=next
+  folded.clear()
+  lastInput=null
+  save();draw(state.rows[positions[offset]])
+  toast('已粘贴 '+grid.length+' 行 × '+width+' 列'+(added?'，新增 '+added+' 行':'')+' · 可撤销')
+ }catch(err){toast(err.message||'格式识别失败，未粘贴')}
+},true)
 $('list').addEventListener('click',event=>{
  const link=event.target.closest('.tiptap a[href]')
  if(!link)return

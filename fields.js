@@ -34,6 +34,8 @@ function option(value=''){
 }
 function edit(state,col,commit){
  const type=$('fieldType'),title=$('fieldTitle'),dialog=$('fieldDialog')
+ $('copyColumn').hidden=!col
+ $('copyColumn').dataset.field=col?.id||''
  $('fieldHeading').textContent=col?'编辑列':'新增列'
  $('fieldError').textContent=''
  title.value=col?.title||''
