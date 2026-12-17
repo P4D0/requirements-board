@@ -216,31 +216,32 @@ function travel(redo){
  const from=redo?future:past,to=redo?past:future
  if(!from.length){toast(redo?'没有可重做的操作':'没有可撤销的操作');return}
  const active=document.activeElement
- const focus=active.closest('.row')?.dataset.pos
- const col=active.closest('.cell')
- const index=col?[...col.parentElement.children].indexOf(col):-1
+ const sc=$('head').parentElement
+ const x=sc.scrollLeft,y=sc.scrollTop
+ const rowIndex=active.closest('.row')?.dataset.pos
+ const field=active.closest('.cell')?.dataset.field
+ const caret=editors.find(ed=>ed.view.dom===active)?.state.selection.head
  const before=state
  to.push(current)
  current=from.pop()
  state=JSON.parse(current)
  lastInput=null
  if(before.group!==state.group)folded.clear()
- const changed=state.rows.findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(before.rows[i]))
- const sameShape=before.rows.length===state.rows.length&&before.columns.length===state.columns.length
- const target=sameShape?state.rows[changed]:null
- if(target)folded.delete(target[state.group])
  historyButtons()
- draw(target)
- if(target&&Number(focus)===changed&&index>=0){
-  const cell=document.querySelector('.row[data-pos="'+changed+'"]')?.children[index]
-  const input=cell?.querySelector('textarea,.tiptap,input[type=datetime-local]')
-  if(input?.classList.contains('tiptap')){
-   editors.find(e=>e.view.dom===input)?.commands.focus('end',{scrollIntoView:false})
-  }else if(input){
-   input.focus({preventScroll:true})
-   if(input.tagName==='TEXTAREA')input.setSelectionRange(input.value.length,input.value.length)
-  }
+ draw()
+ if(rowIndex!=null&&field&&before.rows.length===state.rows.length){
+  const cell=document.querySelector('.row[data-pos="'+rowIndex+'"] > [data-field="'+field+'"]')
+  const input=cell?.querySelector('.tiptap,input[type=datetime-local]')
+  if(input&&caret!=null){
+   const ed=editors.find(e=>e.view.dom===input)
+   if(ed){
+    ed.commands.setTextSelection(Math.min(caret,ed.state.doc.content.size-1))
+    ed.view.focus()
+   }
+  }else input?.focus({preventScroll:true})
  }
+ sc.scrollLeft=x
+ sc.scrollTop=y
  persist()
  toast(redo?'已重做':'已撤销')
 }
@@ -307,6 +308,28 @@ function add(field,value){
  state.rows.push(r);$('query').value='';folded.delete(r[state.group]);save();draw(r,true)
 }
 function tag(f,v){return 'tag '+(v?(f==='p'?'p'+Math.min(3,choices[f].indexOf(v)):'s'+choices[f].indexOf(v)%7):'blank')}
+// Nested lists need a preceding sibling. When there is none, indent the
+// current item visually without inserting empty list items or moving focus.
+function indentLine(editor,outdent){
+ const {$from}=editor.state.selection
+ let depth=$from.depth
+ while(depth>0&&!['listItem','taskItem'].includes($from.node(depth).type.name))depth--
+ const item=depth>0
+ if(!item)depth=$from.depth
+ if(!depth)return
+ const node=$from.node(depth),level=node.attrs.indent||0
+ if(!level&&item){
+  if(outdent){
+   if(depth>2&&['listItem','taskItem'].includes($from.node(depth-2).type.name))
+    editor.commands.liftListItem(node.type.name)
+   return
+  }
+  if(editor.commands.sinkListItem(node.type.name))return
+ }
+ if(outdent&&!level)return
+ const indent=level+(outdent?-1:1)
+ editor.view.dispatch(editor.state.tr.setNodeMarkup($from.before(depth),null,{...node.attrs,indent}))
+}
 function row(parent,r,i){
  const line=el(parent,'div','grid row')
  line.dataset.pos=state.rows.indexOf(r)
@@ -357,7 +380,12 @@ function row(parent,r,i){
  onTransaction:syncFormatBar,
  onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
- editorProps:{handlePaste(view,event){
+ editorProps:{handleKeyDown(view,event){
+  if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey)return false
+  event.preventDefault()
+  if(!event.isComposing)indentLine(editor,event.shiftKey)
+  return true
+ },handlePaste(view,event){
   setTimeout(()=>{lastInput=null},0)
   const text=event.clipboardData.getData('text/plain')
   const url=text.trim()

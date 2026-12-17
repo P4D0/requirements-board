@@ -8,6 +8,8 @@ const Layout=Extension.create({
  name:'layout',
  addGlobalAttributes(){
   return [{types:['paragraph','heading','listItem','taskItem','orderedList','bulletList','taskList','tableCell','tableHeader'],attributes:{
+   indent:{default:0,parseHTML:el=>Math.max(0,parseInt(el.dataset.indent,10)||0),
+    renderHTML:a=>a.indent?{'data-indent':a.indent,style:'margin-inline-start:'+a.indent*24+'px'}:{}},
    layout:{default:null,parseHTML:el=>{
     const props=['margin-left','padding-left','text-indent','list-style-type','line-height','background-color','color','font-size','font-weight','font-style','text-decoration-line']
     return props.filter(k=>el.style.getPropertyValue(k)).map(k=>k+':'+el.style.getPropertyValue(k)).join(';')||null
