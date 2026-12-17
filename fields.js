@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id)
 const defaults=[
- {id:'name',title:'需求',type:'text'},
+ {id:'name',title:'名称',type:'text'},
  {id:'p',title:'优先级',type:'select',options:['p0','p1','p2','p3']},
  {id:'s',title:'进度',type:'select',options:['构思/调研','写prd，未评审','已评审，待开发','开发中','测试中','已上线','暂缓']},
  {id:'note',title:'详情 / 节奏',type:'text'},
@@ -146,7 +146,7 @@ function edit(state,col,commit){
    if(new Set(next.options).size!==inputs.length)return fail('选项名称不能重复')
    const changes=new Map(inputs.map(i=>[i.dataset.original,i.value.trim()]))
    const used=state.rows.filter(r=>r[next.id]&&!changes.has(r[next.id]))
-   if(used.length)return fail('「'+used[0][next.id]+'」仍有需求使用，请先更改这些需求的选项，或取消后重新编辑')
+   if(used.length)return fail('「'+used[0][next.id]+'」仍有记录使用，请先更改这些记录的选项，或取消后重新编辑')
    for(const r of state.rows)if(r[next.id])r[next.id]=changes.get(r[next.id])
   }
   if(col)Object.assign(col,next)

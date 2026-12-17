@@ -311,7 +311,7 @@ function showBoards(boards){
  boardSelect.replaceChildren(...boards.map(b=>new Option(b.name,b.id)))
  boardSelect.value=String(boardId)
  boardName=boardSelect.selectedOptions[0].text
- document.title=boardName+' · 需求管理'
+ document.title=boardName+' · 轻表'
 }
 async function switchBoard(id){
  boardSelect.value=String(boardId)
@@ -350,7 +350,7 @@ function editBoard(rename){
    if(rename){
     boardName=name
     boardSelect.selectedOptions[0].text=name
-    document.title=name+' · 需求管理'
+    document.title=name+' · 轻表'
    }else{
     boardSelect.add(new Option(name,result.id))
     await switchBoard(result.id)
@@ -441,8 +441,8 @@ function row(parent,r,i){
   }else richCell(el(line,'div','cell note'),f,f+'_rich')
   line.lastElementChild.dataset.field=f
  }
- const del=el(line,'button','plain del','×');del.title='删除需求'
- del.onclick=()=>{if(confirm('删除「'+(r.name||'未命名需求')+'」？')){state.rows.splice(state.rows.indexOf(r),1);save();draw()}}
+ const del=el(line,'button','plain del','×');del.title='删除记录'
+ del.onclick=()=>{if(confirm('删除「'+(r.name||'未命名记录')+'」？')){state.rows.splice(state.rows.indexOf(r),1);save();draw()}}
  const name=richCell(nameCell,'name','c_name_rich')
  name.classList.add('name')
  name.addEventListener('keydown',e=>{
@@ -588,7 +588,7 @@ function draw(target,focus=false){
  editors.forEach(e=>e.destroy());editors=[]
  const field=state.group,q=$('query').value.trim().toLowerCase()
  const rows=state.rows.filter(r=>state.columns.map(c=>r[c.id]).join(' ').toLowerCase().includes(q))
- $('total').textContent=(q?rows.length+' / ':'')+state.rows.length+' 条需求'
+ $('total').textContent=(q?rows.length+' / ':'')+state.rows.length+' 条记录'
  $('group').value=field;$('reverse').textContent=state.reverse?'↓ 选项倒序':'↑ 选项顺序'
  for(const id of ['collapse','expand','reverse'])$(id).disabled=!field
  const list=$('list');list.replaceChildren()
@@ -607,9 +607,9 @@ function draw(target,focus=false){
    if(folded.has(v))continue
   }
   items.forEach((r,i)=>{const input=row(box,r,i);if(r===target)dest=input})
-  el(el(box,'div','addRow'),'button','add','＋  添加需求').onclick=()=>add(field,v)
+  el(el(box,'div','addRow'),'button','add','＋  添加记录').onclick=()=>add(field,v)
  }
- if(!rows.length)el(list,'section','group',q?'没有匹配的需求':'点击「新建需求」开始记录')
+ if(!rows.length)el(list,'section','group',q?'没有匹配的记录':'点击「新建记录」开始记录')
  if(dest){const sc=$('head').parentElement
   const x=sc.scrollLeft
   dest.scrollIntoView({block:'center',container:'nearest',inline:'nearest'})
@@ -648,7 +648,7 @@ $('file').onchange=async e=>{
  try{
   const data=JSON.parse(await f.text())
   normalize(data)
-  if(confirm('用备份中的 '+data.rows.length+' 条需求替换当前表格？')){state=data;folded.clear();$('query').value='';save();draw()}
+  if(confirm('用备份中的 '+data.rows.length+' 条记录替换当前表格？')){state=data;folded.clear();$('query').value='';save();draw()}
  }catch{toast('无法导入，请选择本表导出的 JSON 备份')}
 }
 start()
