@@ -132,9 +132,7 @@ function row(parent,r,i){
  line.dataset.pos=state.rows.indexOf(r)
  el(line,'div','num',i+1)
  const cell=()=>el(line,'div','cell')
- const name=el(cell(),'textarea','name');name.rows=1;name.placeholder='输入需求名称';name.value=r.name
- name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();name.blur()}}
- name.oninput=()=>{r.name=name.value;touch(name)}
+ const nameCell=el(line,'div','cell note nameCell')
  function selectCell(f){
   r[f]??=''
   const sel=el(cell(),'select',tag(f,r[f]));sel.ariaLabel=state.columns.find(c=>c.id===f).title
@@ -160,26 +158,54 @@ function row(parent,r,i){
  }
  const del=el(line,'button','plain del','×');del.title='删除需求'
  del.onclick=()=>{if(confirm('删除「'+(r.name||'未命名需求')+'」？')){state.rows.splice(state.rows.indexOf(r),1);save();draw()}}
+ const name=richCell(nameCell,'name','c_name_rich')
+ name.classList.add('name')
+ name.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();name.blur()}
+ },true)
  richCell(note,'note','rich')
  function richCell(note,key,rich){
- const editor=new Editor({element:note,extensions,content:r[rich]||r[key]||'',contentType:r[rich]?'json':'markdown',
+ const isName=key==='name'
+ const initial=r[rich]||(isName?{type:'doc',content:[{type:'paragraph',content:r.name?[{type:'text',text:r.name}]:[]}]}:r[key]||'')
+ const editor=new Editor({element:note,extensions,content:initial,contentType:isName||r[rich]?'json':'markdown',
+ enableInputRules:!isName,enablePasteRules:!isName,
  editorProps:{handlePaste(view,event){
   setTimeout(()=>{lastInput=null},0)
+  const text=event.clipboardData.getData('text/plain')
+  const url=text.trim()
+  const {from,to}=view.state.selection
+  if(from<to&&view.state.doc.textBetween(from,to).trim()&&/^https?:\/\/[^\s]+$/i.test(url)&&URL.canParse(url)){
+   lastInput=null
+   return editor.commands.setLink({href:url})
+  }
+  if(isName&&text){
+   view.dispatch(view.state.tr.insertText(text.replace(/[\r\n]+/g,' ')))
+   return true
+  }
   const html=event.clipboardData.getData('text/html')
   if(html){
    const clean=htmlPaste(html)
    if(clean.trim())return editor.commands.insertContent(clean,{contentType:'html'})
   }
-  const t=event.clipboardData.getData('text/plain')
+  const t=text
   if(!t)return false
   const md=t.replace(/^(\s*)(?:- )?\[([ xX]?)\]\s*/gm,(_,indent,x)=>indent+'- ['+(x.toLowerCase()||' ')+'] ')
   return editor.commands.insertContent(md,{contentType:'markdown'})
  }},
  onUpdate:({editor})=>{r[rich]=editor.getJSON();r[key]=editor.getText();note.classList.toggle('empty',editor.isEmpty);touch(editor)}})
  note.classList.toggle('empty',editor.isEmpty);editors.push(editor)
+ return editor.view.dom
  }
  return name
 }
+$('list').addEventListener('click',event=>{
+ const link=event.target.closest('.tiptap a[href]')
+ if(!link)return
+ event.preventDefault()
+ if((event.ctrlKey||event.metaKey)&&['http:','https:'].includes(link.protocol)){
+  window.open(link.href,'_blank','noopener,noreferrer')
+ }
+})
 function draw(target,focus=false){
  choices=Object.fromEntries(state.columns.filter(c=>c.type==='select').map(c=>[c.id,[...c.options,'']]))
  header(state,added=>{
