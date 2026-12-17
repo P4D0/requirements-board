@@ -72,6 +72,11 @@ function swatch(input,index){
  }
  return btn
 }
+function fitColumns(scroll,columns,sizes,fill){
+ const tracks=sizes.map((w,i)=>columns[i].id===fill?'minmax('+w+'px,1fr)':w+'px')
+ scroll.style.setProperty('--tracks','44px '+tracks.join(' ')+' 38px')
+ scroll.style.setProperty('--width',82+sizes.reduce((a,b)=>a+b,0)+'px')
+}
 function resizeHandle(b,state,col,scroll,commit){
  const grip=document.createElement('i')
  grip.className='grip';grip.title='拖动调整列宽'
@@ -83,20 +88,20 @@ function resizeHandle(b,state,col,scroll,commit){
   b.draggable=false
   const start=e.clientX,idx=state.columns.indexOf(col)
   const sizes=Array.from($('head').querySelectorAll('[data-field]'),n=>Math.round(n.getBoundingClientRect().width))
+  const fill=col.id==='note'?'name':'note'
   const original=sizes[idx],old=scroll.style.cssText
   grip.setPointerCapture(e.pointerId)
   document.body.classList.add('resizing')
   grip.onpointermove=ev=>{
    sizes[idx]=Math.max(70,Math.min(2400,original+ev.clientX-start))
-   scroll.style.setProperty('--tracks','44px '+sizes.map(w=>w+'px').join(' ')+' 38px')
-   scroll.style.setProperty('--width',84+sizes.reduce((a,b)=>a+b,0)+'px')
+   fitColumns(scroll,state.columns,sizes,fill)
   }
   grip.onlostpointercapture=()=>{
    document.body.classList.remove('resizing')
    b.draggable=true
    grip.onpointermove=grip.onlostpointercapture=null
    if(original===sizes[idx]){scroll.style.cssText=old;return}
-   state.columns.forEach((c,i)=>c.width=sizes[i])
+   state.columns.forEach((c,i)=>{c.width=sizes[i];c.fill=c.id===fill})
    commit(false,'width')
   }
  }
@@ -215,10 +220,15 @@ export function header(state,commit){
  const widths={text:255,time:232,select:166}
  const fixed={name:'minmax(230px,1.18fr)',p:'95px',s:'153px',note:'minmax(250px,1.7fr)',updated:'154px',created:'154px'}
  const manual=state.columns.some(c=>c.width)
- const tracks=state.columns.map(c=>manual?(c.width||widths[c.type])+'px':fixed[c.id]||widths[c.type]+'px')
- const extra=state.columns.filter(c=>c.id.startsWith('c_')).reduce((w,c)=>w+widths[c.type],0)
- scroll.style.setProperty('--width',(manual?84+tracks.reduce((sum,w)=>sum+parseInt(w),0):1122+extra)+'px')
- scroll.style.setProperty('--tracks','44px '+tracks.join(' ')+' 38px')
+ if(manual){
+  const fill=state.columns.find(c=>c.fill)?.id||'note'
+  fitColumns(scroll,state.columns,state.columns.map(c=>c.width||widths[c.type]),fill)
+ }else{
+  const tracks=state.columns.map(c=>fixed[c.id]||widths[c.type]+'px')
+  const extra=state.columns.filter(c=>c.id.startsWith('c_')).reduce((w,c)=>w+widths[c.type],0)
+  scroll.style.setProperty('--width',1118+extra+'px')
+  scroll.style.setProperty('--tracks','44px '+tracks.join(' ')+' 38px')
+ }
  bindDrag(head,state,commit)
  head.replaceChildren();group.replaceChildren()
  const index=document.createElement('div');index.className='num';index.textContent='#';head.append(index)
