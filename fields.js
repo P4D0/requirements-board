@@ -198,6 +198,18 @@ function bindDrag(head,state,commit){
   commit(false,true)
  }
 }
+// A wide pinned column must leave enough room to reach the other fields.
+let pinObserver
+function watchPinnedColumn(scroll,first){
+ pinObserver?.disconnect()
+ function update(){
+  scroll.classList.toggle('unpin',first.offsetWidth>scroll.clientWidth*0.6)
+ }
+ pinObserver=new ResizeObserver(update)
+ pinObserver.observe(scroll)
+ pinObserver.observe(first)
+ update()
+}
 export function header(state,commit){
  const head=$('head'),scroll=head.parentElement,group=$('group')
  const widths={text:255,time:232,select:166}
@@ -221,4 +233,5 @@ export function header(state,commit){
  const plus=document.createElement('button')
  plus.id='newField';plus.title='新增列';plus.ariaLabel='新增列';plus.textContent='＋'
  plus.onclick=()=>edit(state,null,commit);head.append(plus)
+ watchPinnedColumn(scroll,head.querySelector('[data-field]'))
 }

@@ -52,6 +52,7 @@ button:disabled{opacity:.45;cursor:default}
 #head [data-drop=before]{box-shadow:inset 3px 0 var(--blue)}
 #head [data-drop=after]{box-shadow:inset -3px 0 var(--blue)}
 #head button[data-field]:not(:nth-child(2)){position:relative}
+.scroll.unpin .grid>:nth-child(2){position:relative;left:auto;z-index:auto;box-shadow:none}
 @media(max-width:759px){#head button[data-field]{position:relative}}
 .grip{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}
 .grip:hover,.resizing .grip:active{box-shadow:inset -3px 0 var(--blue)}
