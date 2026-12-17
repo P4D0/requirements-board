@@ -143,7 +143,7 @@ function row(parent,r,i){
   sel.value=r[f]
   sel.onchange=()=>{
    r[f]=sel.value;sel.className=tag(f,r[f]);paintTag(sel,col,r[f]);touch()
-   if(state.group===f){folded.delete(r[f]);draw(r);toast('已移至「'+(r[f]||'未设置')+'」')}
+   if(state.group===f){redrawAfterMove(line);toast('已移至「'+(r[f]||'未设置')+'」')}
   }
  }
  function touch(source){updated.textContent=r.updated=now();save(source)}
@@ -246,6 +246,22 @@ $('list').addEventListener('click',event=>{
   window.open(link.href,'_blank','noopener,noreferrer')
  }
 })
+// Keep working in the source group instead of following the moved record.
+function redrawAfterMove(line){
+ const sc=$('head').parentElement
+ const {scrollTop,scrollLeft}=sc
+ const atBottom=scrollTop>0&&sc.scrollHeight-sc.clientHeight-scrollTop<2
+ const next=line.nextElementSibling
+ const anchor=next?.matches('.row')?next:line.previousElementSibling
+ const pos=anchor?.dataset.pos
+ const top=(anchor===next?line:anchor)?.getBoundingClientRect().top
+ draw()
+ sc.scrollLeft=scrollLeft
+ const remaining=pos&&$('list').querySelector('.row[data-pos="'+pos+'"]')
+ if(atBottom)sc.scrollTop=sc.scrollHeight
+ else if(remaining)sc.scrollTop+=remaining.getBoundingClientRect().top-top
+ else sc.scrollTop=scrollTop
+}
 function draw(target,focus=false){
  choices=Object.fromEntries(state.columns.filter(c=>c.type==='select').map(c=>[c.id,[...c.options,'']]))
  header(state,(added,moved)=>{
