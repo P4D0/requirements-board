@@ -499,14 +499,30 @@ function draw(target,focus=false){
    if(folded.has(v))continue
   }
   items.forEach((r,i)=>{const input=row(box,r,i);if(r===target)dest=input})
-  el(box,'button','add','＋  添加需求').onclick=()=>add(field,v)
+  el(el(box,'div','addRow'),'button','add','＋  添加需求').onclick=()=>add(field,v)
  }
  if(!rows.length)el(list,'section','group',q?'没有匹配的需求':'点击「新建需求」开始记录')
  if(dest){const sc=$('head').parentElement
   const x=sc.scrollLeft
   dest.scrollIntoView({block:'center',container:'nearest',inline:'nearest'})
   sc.scrollLeft=focus?0:x
-  if(focus)dest.focus();else dest.closest('.row').animate([{background:'#e2eaff'},{background:'white'}],1200)}
+  if(focus)dest.focus();else dest.closest('.row').animate([{backgroundColor:'var(--flash)'},{backgroundColor:'transparent'}],1200)}
+}
+const themeSelect=$('theme')
+themeSelect.value=document.documentElement.dataset.theme
+themeSelect.onchange=async()=>{
+ const root=document.documentElement,previous=root.dataset.theme
+ root.dataset.theme=themeSelect.value
+ renderTheme()
+ themeSelect.disabled=true
+ try{
+  const res=await fetch('/theme',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme:themeSelect.value})})
+  if(!res.ok)throw Error()
+ }catch{
+  root.dataset.theme=themeSelect.value=previous
+  renderTheme()
+  toast('外观未保存，已恢复原设置')
+ }finally{themeSelect.disabled=false}
 }
 $('create').onclick=()=>add()
 $('query').oninput=()=>draw()

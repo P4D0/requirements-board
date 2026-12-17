@@ -38,6 +38,7 @@ with connect() as c:
     c.execute('CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY,version INTEGER,grouping TEXT,reverse INTEGER)')
     c.execute('CREATE TABLE IF NOT EXISTS fields(id INTEGER PRIMARY KEY,definitions TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS cell_data(pos INTEGER PRIMARY KEY,content TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS appearance(id INTEGER PRIMARY KEY,theme TEXT)')
     if not c.execute('SELECT * FROM settings').fetchone():
         write(c,json.loads((root/'seed.json').read_text()),0)
 def backup(c):
@@ -58,16 +59,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_GET(self):
         if self.headers.get('Host')!=origin[7:]:return self.reply(403,{})
-        if self.path=='/':return self.reply(200,(root/'board.html').read_bytes(),True)
+        if self.path=='/':
+            with connect() as c:
+                pref=c.execute('SELECT theme FROM appearance WHERE id=1').fetchone()
+            theme=pref[0] if pref and pref[0] in ('light','dark') else 'system'
+            page=(root/'board.html').read_bytes().replace(b'data-theme="system"',b'data-theme="'+theme.encode()+b'"',1)
+            return self.reply(200,page,True)
         if self.path=='/state':
             with connect() as c:return self.reply(200,read(c))
         self.reply(404,{})
     def do_POST(self):
-        if self.headers.get('Host')!=origin[7:] or (self.path!='/state' or self.headers.get('Origin')!=origin or self.headers.get_content_type()!='application/json'):return self.reply(403,{})
+        if self.headers.get('Host')!=origin[7:] or (self.path not in ('/state','/theme') or self.headers.get('Origin')!=origin or self.headers.get_content_type()!='application/json'):return self.reply(403,{})
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<=16000000:return self.reply(413,{})
             body=json.loads(self.rfile.read(size))
+            if self.path=='/theme':
+                theme=body['theme']
+                if theme not in ('system','light','dark'):return self.reply(400,{})
+                with connect() as c:c.execute('REPLACE INTO appearance VALUES(1,?)',(theme,))
+                return self.reply(200,dict(theme=theme))
             s=body['state']
             if not s.get('columns'):return self.reply(409,{})
             groups={f['id'] for f in s['columns'] if f['type']=='select'}
