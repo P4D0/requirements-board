@@ -61,12 +61,24 @@ const ContinuousLists=Extension.create({
  }
 })
 
+// External editors may store absolute list depth in data-indent as well as
+// nesting the HTML. Only the offset beyond the structural depth is extra.
+function readIndent(el){
+ const indent=Math.max(0,parseInt(el.dataset.indent,10)||0)
+ if(!indent||el.hasAttribute('data-board-indent')||!el.matches('ol,ul'))return indent
+ let depth=0
+ for(let parent=el.parentElement;parent&&!parent.matches('td,th');parent=parent.parentElement){
+  if(parent.matches('ol,ul'))depth++
+ }
+ return Math.max(0,indent-depth)
+}
+
 const Layout=Extension.create({
  name:'layout',
  addGlobalAttributes(){
   return [{types:['paragraph','heading','listItem','taskItem','orderedList','bulletList','taskList','tableCell','tableHeader'],attributes:{
-   indent:{default:0,parseHTML:el=>Math.max(0,parseInt(el.dataset.indent,10)||0),
-    renderHTML:a=>a.indent?{'data-indent':a.indent,style:'margin-inline-start:'+a.indent*24+'px'}:{}},
+   indent:{default:0,parseHTML:readIndent,
+    renderHTML:a=>a.indent?{'data-indent':a.indent,'data-board-indent':'true',style:'margin-inline-start:'+a.indent*24+'px'}:{}},
    layout:{default:null,parseHTML:el=>{
     const props=['margin-left','padding-left','text-indent','list-style-type','line-height','background-color','color','font-size','font-weight','font-style','text-decoration-line']
     return props.filter(k=>el.style.getPropertyValue(k)).map(k=>k+':'+el.style.getPropertyValue(k)).join(';')||null
