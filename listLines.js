@@ -58,13 +58,13 @@ function replaceLine(tr,line,keep,blank=false){
 }
 
 // A task is a sibling of the numbered runs, never an extra marker inside a number.
-function convertMarker(editor,line,key,beforeConvert){
+function convertMarker(editor,line,beforeConvert){
  const {list,item,start,index,orderedDepth}=line
  const {selection,schema,tr}=editor.state
  const offset=selection.$from.parentOffset
  const paragraph=item.firstChild
  const prefix=paragraph.textBetween(0,offset,'','\uFFFC')
- const toTask=list.type.name==='orderedList'&&key==='Enter'&&/^\[\] *$/.test(prefix)
+ const toTask=list.type.name==='orderedList'&&/^\[\] *$/.test(prefix)
  const number=list.type.name==='taskList'&&prefix.match(/^([1-9]\d{0,8})[.．]? *$/)
  if(!toTask&&!number)return false
  const blocks=[]
@@ -93,7 +93,7 @@ export function listBoundary(editor,event,beforeConvert){
  let line=lineAt($from)
  if(!line)return false
  if(event.key==='Enter'||event.key===' '){
-  if(convertMarker(editor,line,event.key,beforeConvert))return true
+  if(convertMarker(editor,line,beforeConvert))return true
   if(event.key===' ')return false
  }
  const empty=!$from.parent.content.size
