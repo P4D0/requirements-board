@@ -12,8 +12,20 @@ function walkNumbers(doc,emit){
  function visit(parent,base,depth,counts){
   parent.forEach((node,offset,index)=>{
    const pos=base+offset
+   // Every heading starts a new body sequence, even inside the same <ol>.
+   // Ignore any stale start value saved on the first list after the heading.
+   if(node.type.name==='heading'){
+    counts.clear()
+    counts.set(0,1)
+    return
+   }
    let level=depth+(node.attrs.indent||0)
    if(node.type.name==='listItem'||node.type.name==='taskItem'){
+    // A list wrapper around a heading supplies its marker, not a body level.
+    if(node.firstChild?.type.name==='heading'){
+     visit(node,pos+1,depth,counts)
+     return
+    }
     for(const key of counts.keys())if(key>level)counts.delete(key)
     if(parent.type.name==='orderedList'){
      // Only the root can have an explicit initial number. Nested starts
