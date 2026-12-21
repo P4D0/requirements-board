@@ -137,7 +137,20 @@ function liftLine(tr,line){
   tail.push(list.copy(list.content.cutByIndex(index+1,list.childCount)))
  tail.push(...parent.content.content.slice(at+1))
  const left=parent.copy(Fragment.fromArray(prefix))
- const right=parent.type.create(parent.type===item.type?item.attrs:null,tail)
+ const right=item.copy(Fragment.fromArray(tail))
+ const outer=$from.node(depth-3)
+ if(outer.type!==list.type){
+  // Different markers cannot share a list. Split the outer run around
+  // the lifted item so its own marker and checked state survive.
+  const parentIndex=$from.index(depth-3),start=$from.before(depth-3)
+  const before=outer.copy(outer.content.cutByIndex(0,parentIndex).append(Fragment.from(left)))
+  const blocks=[before,list.copy(Fragment.from(right))]
+  if(parentIndex+1<outer.childCount)
+   blocks.push(outer.copy(outer.content.cutByIndex(parentIndex+1,outer.childCount)))
+  tr.replaceWith(start,$from.after(depth-3),blocks)
+  tr.setSelection(TextSelection.create(tr.doc,start+before.nodeSize+3+$from.parentOffset))
+  return
+ }
  const pos=$from.before(depth-2)
  tr.replaceWith(pos,$from.after(depth-2),[left,right])
  tr.setSelection(TextSelection.create(tr.doc,pos+left.nodeSize+2+$from.parentOffset))
