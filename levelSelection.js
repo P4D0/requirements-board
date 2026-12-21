@@ -35,6 +35,7 @@ export function levelDecorations({doc,selection}){
   Decoration.inline($from.pos,$to.pos,{class:'selectedLevel'})))
 }
 
+const selectableList=node=>['orderedList','taskList'].includes(node.type.name)
 const previous=new WeakMap()
 export function selectLevel(view,event){
  if(event.key.toLowerCase()!=='a'||!(event.metaKey||event.ctrlKey)||event.shiftKey||event.altKey||event.isComposing)return false
@@ -44,18 +45,18 @@ export function selectLevel(view,event){
  if(previous.get(view)!==selection&&!(selection instanceof AllSelection||selection instanceof LevelSelection)){
   let depth=$head.depth-1
   while(depth>0&&!['listItem','taskItem'].includes($head.node(depth).type.name))depth--
-  if(depth>1&&$head.node(depth-1).type.name==='orderedList'){
+  if(depth>1&&selectableList($head.node(depth-1))){
    const list=$head.node(depth-1),parent=$head.node(depth-2)
    const index=$head.index(depth-2),indent=$head.node(depth).attrs.indent
-   // Moving one line can split a numbered run around an indented sublist.
+   // Switching markers splits one level into adjacent ordered and task lists.
    let first=index,last=index
-   while(first>0&&parent.child(first-1).type===list.type)first--
-   while(last+1<parent.childCount&&parent.child(last+1).type===list.type)last++
+   while(first>0&&selectableList(parent.child(first-1)))first--
+   while(last+1<parent.childCount&&selectableList(parent.child(last+1)))last++
    const blocks=[]
    let gap=false
    parent.forEach((run,pos,i)=>{
-    if(i<first||i>last||run.attrs.indent!==list.attrs.indent||
-       (run.attrs.type||'1')!==(list.attrs.type||'1'))return
+    if(i<first||i>last||run.attrs.indent!==list.attrs.indent)return
+    if(run.type===list.type&&(run.attrs.type||'1')!==(list.attrs.type||'1'))return
     const base=$head.start(depth-2)+pos+1
     run.forEach((item,offset)=>{
      if(item.attrs.indent!==indent)return
