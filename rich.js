@@ -1,3 +1,4 @@
+import {Decoration,DecorationSet} from '@tiptap/pm/view'
 import {TextStyleKit} from '@tiptap/extension-text-style'
 import {TableKit} from '@tiptap/extension-table'
 import {Highlight} from '@tiptap/extension-highlight'
@@ -113,4 +114,19 @@ export function htmlPaste(html){
   for(const li of list.children)if(li.tagName==='LI'&&!li.dataset.type)li.dataset.type='taskItem'
  }
  return template.innerHTML
+}
+
+// Generate labels per cell without putting numbers into the editable text or SQLite.
+export function headingNumbers({doc}){
+ const counters=[],labels=[]
+ doc.descendants((node,pos)=>{
+  if(node.type.name!=='heading')return
+  const level=node.attrs.level
+  while(counters.length<level-1)counters.push(1)
+  counters.length=level
+  counters[level-1]=(counters[level-1]||0)+1
+  const label=counters.join('.')+(level===1?'.':'')
+  labels.push(Decoration.node(pos,pos+node.nodeSize,{'data-outline':label}))
+ })
+ return labels.length?DecorationSet.create(doc,labels):null
 }

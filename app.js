@@ -1,14 +1,17 @@
-import {selectLevel,levelDecorations} from './levelSelection.js'
+import {selectLevel} from './levelSelection.js'
 import {indentLine,listBoundary} from './listLines.js'
 import {gridSelection} from './selection.js'
 import {richId,readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
-import {extras,htmlPaste} from './rich.js'
+import {extras,htmlPaste,headingNumbers} from './rich.js'
 import {Editor,wrappingInputRule} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
+import {ListItem} from '@tiptap/extension-list'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import {Markdown} from '@tiptap/markdown'
-const extensions=[StarterKit.configure({link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,TaskList,TaskItem.extend({
+const itemContent='(paragraph | heading) block*'
+const extensions=[StarterKit.configure({listItem:false,link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,ListItem.extend({content:itemContent}),TaskList,TaskItem.extend({
+ content:itemContent,
  addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\] $/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
 }).configure({nested:true}),Markdown.configure({markedOptions:{breaks:true}})]
 const $=id=>document.getElementById(id)
@@ -468,7 +471,7 @@ function row(parent,r,i){
  onTransaction:syncFormatBar,
  onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
- editorProps:{decorations:levelDecorations,handleKeyDown(view,event){
+ editorProps:{decorations:headingNumbers,handleKeyDown(view,event){
   if(selectLevel(view,event))return true
   if(['Backspace','Delete','Enter',' '].includes(event.key)&&listBoundary(editor,event,()=>{lastInput=null}))return true
   if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey)return false

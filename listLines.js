@@ -1,4 +1,3 @@
-import {LevelSelection} from './levelSelection.js'
 import {sinkListItem} from '@tiptap/pm/schema-list'
 import {createChainableState} from '@tiptap/core'
 import {TextSelection} from '@tiptap/pm/state'
@@ -93,6 +92,17 @@ export function listBoundary(editor,event,beforeConvert){
  const {$from}=selection
  let line=lineAt($from)
  if(!line)return false
+ if(event.key===' '&&['orderedList','taskList'].includes(line.list.type.name)){
+  const prefix=$from.parent.textBetween(0,$from.parentOffset,'','\uFFFC')
+  if(/^#{1,6}$/.test(prefix)){
+   const {schema,tr}=editor.state
+   tr.delete($from.start(),$from.pos)
+   tr.setNodeMarkup($from.before(),schema.nodes.heading,{...$from.parent.attrs,level:prefix.length})
+   beforeConvert()
+   editor.view.dispatch(tr)
+   return true
+  }
+ }
  if(event.key==='Enter'||event.key===' '){
   if(convertMarker(editor,line,beforeConvert))return true
   if(event.key===' ')return false
@@ -187,17 +197,7 @@ function textBlocks(doc){
 }
 export function indentLine(editor,outdent){
  const {state}=editor,{tr,selection}=state
- if(selection instanceof LevelSelection){
-  const starts=new Set(selection.ranges.map(r=>r.$from.pos))
-  let blocks=textBlocks(tr.doc)
-  const indices=blocks.map((b,i)=>starts.has(b.start)?i:-1).filter(i=>i>=0)
-  for(const i of indices){
-   tr.setSelection(TextSelection.create(tr.doc,blocks[i].start))
-   moveLine(state,tr,outdent)
-   blocks=textBlocks(tr.doc)
-  }
-  tr.setSelection(new LevelSelection(tr.doc,indices.map(i=>blocks[i])))
- }else if(selection.empty){
+ if(selection.empty){
   moveLine(state,tr,outdent)
  }else{
   let blocks=textBlocks(tr.doc)
