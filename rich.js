@@ -119,8 +119,9 @@ export function htmlPaste(html){
 // Generate labels per cell without putting numbers into the editable text or SQLite.
 export function headingNumbers({doc}){
  const counters=[],labels=[]
- doc.descendants((node,pos)=>{
-  if(node.type.name!=='heading')return
+ doc.descendants((node,pos,parent,index)=>{
+  if(node.type.name!=='heading'||index!==0||parent.type.name!=='listItem')return
+  if(doc.resolve(pos).node(-1).type.name!=='orderedList')return
   const level=node.attrs.level
   while(counters.length<level-1)counters.push(1)
   counters.length=level
