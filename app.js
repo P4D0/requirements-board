@@ -468,7 +468,7 @@ function row(parent,r,i){
  onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
  editorProps:{handleKeyDown(view,event){
-  if(['Backspace','Delete','Enter'].includes(event.key)&&listBoundary(editor,event))return true
+  if(['Backspace','Delete','Enter',' '].includes(event.key)&&listBoundary(editor,event,()=>{lastInput=null}))return true
   if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey)return false
   event.preventDefault()
   if(!event.isComposing)indentLine(editor,event.shiftKey)

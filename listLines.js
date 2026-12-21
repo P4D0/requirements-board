@@ -58,33 +58,44 @@ function replaceLine(tr,line,keep,blank=false){
 }
 
 // A task is a sibling of the numbered runs, never an extra marker inside a number.
-function convertNumberToTask(editor,line){
+function convertMarker(editor,line,key,beforeConvert){
  const {list,item,start,index,orderedDepth}=line
  const {selection,schema,tr}=editor.state
  const offset=selection.$from.parentOffset
  const paragraph=item.firstChild
- if(list.type.name!=='orderedList'||!/^\[\] *$/.test(paragraph.textBetween(0,offset,'','\uFFFC')))return false
+ const prefix=paragraph.textBetween(0,offset,'','\uFFFC')
+ const toTask=list.type.name==='orderedList'&&key==='Enter'&&/^\[\] *$/.test(prefix)
+ const number=list.type.name==='taskList'&&prefix.match(/^([1-9]\d{0,8})[.．]? *$/)
+ if(!toTask&&!number)return false
  const blocks=[]
  if(index)blocks.push(list.copy(list.content.cutByIndex(0,index)))
  const cursor=start+(blocks[0]?.nodeSize||0)+3
  const content=[paragraph.cut(offset)]
  for(const child of item.content.content.slice(1))content.push(detached(child,0,orderedDepth))
- const task=schema.nodes.taskItem.create({...item.attrs,checked:false},content)
- blocks.push(schema.nodes.taskList.create({indent:list.attrs.indent},task))
+ const itemType=toTask?schema.nodes.taskItem:schema.nodes.listItem
+ const listType=toTask?schema.nodes.taskList:schema.nodes.orderedList
+ const converted=itemType.create(item.attrs,content)
+ const attrs={indent:list.attrs.indent}
+ if(!toTask)attrs.start=Number(number[1])
+ blocks.push(listType.create(attrs,converted))
  if(index+1<list.childCount)blocks.push(list.copy(list.content.cutByIndex(index+1,list.childCount)))
  tr.replaceWith(start,start+list.nodeSize,blocks)
  tr.setSelection(TextSelection.create(tr.doc,cursor))
+ beforeConvert()
  editor.view.dispatch(tr)
  return true
 }
 
-export function listBoundary(editor,event){
+export function listBoundary(editor,event,beforeConvert){
  const {selection,doc}=editor.state
  if(!selection.empty||event.isComposing||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return false
  const {$from}=selection
  let line=lineAt($from)
  if(!line)return false
- if(event.key==='Enter'&&convertNumberToTask(editor,line))return true
+ if(event.key==='Enter'||event.key===' '){
+  if(convertMarker(editor,line,event.key,beforeConvert))return true
+  if(event.key===' ')return false
+ }
  const empty=!$from.parent.content.size
  if(event.key==='Delete'&&!empty&&$from.parentOffset===$from.parent.content.size){
   // Forward delete at the end of a title must not merge its first child.
