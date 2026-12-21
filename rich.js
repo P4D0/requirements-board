@@ -6,7 +6,33 @@ import {TextAlign} from '@tiptap/extension-text-align'
 import {Extension} from '@tiptap/core'
 import {Plugin} from '@tiptap/pm/state'
 
-// Each parent has its own sequence. Text and tasks between lists don't reset it.
+// Use the same visual levels for displayed markers and saved list starts.
+// A new numbered parent resets descendants. Tasks never use a number.
+function walkNumbers(doc,emit){
+ function visit(parent,base,depth,counts){
+  parent.forEach((node,offset,index)=>{
+   const pos=base+offset
+   let level=depth+(node.attrs.indent||0)
+   if(node.type.name==='listItem'||node.type.name==='taskItem'){
+    for(const key of counts.keys())if(key>level)counts.delete(key)
+    if(parent.type.name==='orderedList'){
+     // Only the root can have an explicit initial number. Nested starts
+     // may be stale after a split, a marker conversion or a Tab change.
+     const value=counts.get(level)??(level===0&&index===0?parent.attrs.start:1)
+     counts.set(level,value+1)
+     emit(node,pos,level,value,parent,index)
+    }
+    level++
+   }
+   if(!node.isTextblock&&!node.isLeaf){
+    const isolated=['tableCell','tableHeader'].includes(node.type.name)
+    visit(node,pos+1,isolated?0:level,isolated?new Map():counts)
+   }
+  })
+ }
+ visit(doc,0,0,new Map())
+}
+
 const ContinuousLists=Extension.create({
  name:'continuousLists',
  addProseMirrorPlugins(){
@@ -14,20 +40,9 @@ const ContinuousLists=Extension.create({
    appendTransaction(transactions,previous,state){
     if(!transactions.some(t=>t.docChanged))return null
     const tr=state.tr
-    function numberLists(parent,base){
-     const sequences=new Map()
-     parent.forEach((child,offset)=>{
-      const pos=base+offset
-      if(child.type.name==='orderedList'){
-       const key=child.attrs.indent||0
-       const next=sequences.get(key)??child.attrs.start
-       if(child.attrs.start!==next)tr.setNodeAttribute(pos,'start',next)
-       sequences.set(key,next+child.childCount)
-      }
-      if(!child.isLeaf&&!child.isTextblock)numberLists(child,pos+1)
-     })
-    }
-    numberLists(state.doc,0)
+    walkNumbers(state.doc,(_node,pos,_level,value,list,index)=>{
+     if(index===0&&list.attrs.start!==value)tr.setNodeAttribute(pos-1,'start',value)
+    })
     return tr.docChanged?tr:null
    }
   })]
@@ -119,30 +134,11 @@ export function htmlPaste(html){
 // Generate labels per cell without putting numbers into the editable text or SQLite.
 export function listLabels({doc}){
  const counters=[],labels=[]
- // Structural nesting and extra Tab offsets both contribute to the visible level.
- // A new parent starts fresh child counters. Tasks don't consume a number.
- function visit(parent,base,depth,counts){
-  parent.forEach((node,offset,index)=>{
-   const pos=base+offset
-   let level=depth+(node.attrs.indent||0)
-   if(node.type.name==='listItem'||node.type.name==='taskItem'){
-    for(const key of counts.keys())if(key>level)counts.delete(key)
-    if(parent.type.name==='orderedList'){
-     const value=counts.get(level)??(index===0?parent.attrs.start:1)
-     counts.set(level,value+1)
-     labels.push(Decoration.node(pos,pos+node.nodeSize,{
-      'data-cycle':String(level%3),value:String(value)
-     }))
-    }
-    level++
-   }
-   if(!node.isTextblock&&!node.isLeaf){
-    const isolated=['tableCell','tableHeader'].includes(node.type.name)
-    visit(node,pos+1,isolated?0:level,isolated?new Map():counts)
-   }
-  })
- }
- visit(doc,0,0,new Map())
+ walkNumbers(doc,(node,pos,level,value)=>{
+  labels.push(Decoration.node(pos,pos+node.nodeSize,{
+   'data-cycle':String(level%3),value:String(value)
+  }))
+ })
  doc.descendants((node,pos,parent,index)=>{
   if(node.type.name!=='heading'||index!==0||parent.type.name!=='listItem')return
   if(doc.resolve(pos).node(-1).type.name!=='orderedList')return
