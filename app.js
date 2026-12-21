@@ -1,3 +1,4 @@
+import {selectLevel,levelDecorations} from './levelSelection.js'
 import {indentLine,listBoundary} from './listLines.js'
 import {gridSelection} from './selection.js'
 import {richId,readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
@@ -467,7 +468,8 @@ function row(parent,r,i){
  onTransaction:syncFormatBar,
  onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
- editorProps:{handleKeyDown(view,event){
+ editorProps:{decorations:levelDecorations,handleKeyDown(view,event){
+  if(selectLevel(view,event))return true
   if(['Backspace','Delete','Enter',' '].includes(event.key)&&listBoundary(editor,event,()=>{lastInput=null}))return true
   if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey)return false
   event.preventDefault()

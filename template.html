@@ -27,7 +27,7 @@ nav select{max-width:180px;text-overflow:ellipsis}.plain{border:none;background:
 .grid{display:grid;grid-template-columns:44px minmax(230px,1.18fr) 95px 153px minmax(250px,1.7fr) 154px 154px 38px;min-width:1120px;align-items:stretch}
 .head,section{border-block:1px solid #dee3eb;background:white;overflow:clip}
 .head{position:sticky;top:0;z-index:3;background:#eff2f8;font-size:13px;font-weight:500;color:#546074}
-section{margin-top:12px}.group{height:42px;padding:0 14px;cursor:pointer;font-weight:600}.group:hover,.row:hover{background:#f9faff}
+section{margin-top:12px}.group{height:42px;padding:0 14px;cursor:pointer;font-weight:600}.group:hover{background:#f9faff}
 .row{border-top:1px solid var(--line)}.cell{display:flex;align-items:center;gap:7px;padding:8px 12px;border-left:1px solid var(--line);min-width:0}
 .row .cell{min-height:43px}.num{display:grid;place-items:center}.tag{border:none;border-radius:5px;padding:3px 9px;font-size:13px;font-weight:500;max-width:100%;text-overflow:ellipsis}
 select.tag{appearance:none;field-sizing:content;cursor:pointer}.s0{background:#fff0da;color:#995813}.s1{background:#ffe5de;color:#a34a35}.s2{background:#eee7ff;color:#7852b1}.s3{background:#d9f4ec;color:#147363}.s4{background:#e1ecff;color:#285fad}.s5{background:#e1f4d9;color:#427531}.s6,.blank,.p3{background:#f0f2f6;color:#788299}.p0{background:#354159;color:white}.p1{background:#d9dfeb;color:#344059}.p2{background:#eef1f7;color:#536079}
@@ -60,7 +60,7 @@ dialog input:focus{border-color:var(--blue)}#options{max-height:34vh;overflow:au
 .add{width:fit-content;min-width:145px}.head #newField{z-index:2}
 @media(min-width:760px){
 .grid>:nth-child(2){position:sticky;left:0;z-index:1;box-shadow:1px 0 var(--line)}
-.row>:nth-child(2){background:white}.row:hover>:nth-child(2){background:#f9faff}
+.row>:nth-child(2){background:white}
 }
 button:disabled{opacity:.45;cursor:default}
 .nameCell.empty .name:before{content:'输入名称'!important;color:#abb3c2;pointer-events:none;float:left}
@@ -103,6 +103,8 @@ button:disabled{opacity:.45;cursor:default}
 #formatBar [data-format=clear],#formatBar [data-format=yellow]{margin-left:9px;position:relative}
 #formatBar [data-format=clear]::after,#formatBar [data-format=yellow]::after{content:'';position:absolute;left:-7px;height:16px;border-left:1px solid #dfe3eb}
 #list{outline:none}
+.tiptap.ProseMirror-hideselection ::selection{background:transparent}
+.tiptap .selectedLevel{background:#86acff66}
 #list.picking,#list.picking *{user-select:none!important;cursor:cell!important}
 #list .row>.cell.picked{background:#e7efff;box-shadow:inset 0 0 0 1px #8198ef}
 #pickCount{order:10;color:#405ccb;margin-left:10px;white-space:nowrap}
@@ -136,7 +138,7 @@ button:disabled{opacity:.45;cursor:default}
 [data-dark] #palette{background:var(--surface);border-color:var(--line)}
 [data-dark] :is(button,select,.search,dialog input,.head,.head button){background:var(--control);border-color:var(--line);color:#e0e7f4}
 [data-dark] :is(small,.muted,time,.num,.plain,.add,input::placeholder){color:var(--muted)}
-[data-dark] :is(.group:hover,.row:hover,.row:hover>:nth-child(2),button:hover,select:hover,.head button:hover,#formatBar button:enabled:hover){background:var(--hover)}
+[data-dark] :is(.group:hover,button:hover,select:hover,.head button:hover,#formatBar button:enabled:hover){background:var(--hover)}
 [data-dark] :is(.brand,button.primary){background:#4d64db;border-color:#4d64db;color:white}
 [data-dark] .primary:hover{background:#6077ed}
 [data-dark] :is(.plain,.del){background:transparent}
