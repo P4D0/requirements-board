@@ -80,6 +80,11 @@ export function htmlPaste(html){
  template.innerHTML=html
  const root=template.content
  root.querySelectorAll('style,script,iframe,object,link,meta').forEach(n=>n.remove())
+ // Nested list tags already encode depth. Don't add the source editor's
+ // marker gutters a second time. Explicit board data-indent stays intact.
+ for(const el of root.querySelectorAll('ol,ul,li,li > p,li > div,li > div > p')){
+  for(const prop of ['margin-left','padding-left','text-indent'])el.style.removeProperty(prop)
+ }
  for(const n of root.querySelectorAll('.sl-list-prefix')){
   const li=n.closest('li'),list=li?.parentElement
   if(!list)continue

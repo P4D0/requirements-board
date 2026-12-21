@@ -1,17 +1,26 @@
 import {CellImage,indentImage,insertImage} from './cellImage.js'
 import {selectLevel} from './levelSelection.js'
-import {indentLine,listBoundary} from './listLines.js'
+import {indentLine,listBoundary,pasteList} from './listLines.js'
 import {gridSelection} from './selection.js'
 import {richId,readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
 import {extras,htmlPaste,listLabels} from './rich.js'
 import {Editor,wrappingInputRule} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import {ListItem} from '@tiptap/extension-list'
+import {ListItem,OrderedList} from '@tiptap/extension-list'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import {Markdown} from '@tiptap/markdown'
 const itemContent='(paragraph | heading) block*'
-const extensions=[StarterKit.configure({listItem:false,link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,CellImage,ListItem.extend({content:itemContent}),TaskList,TaskItem.extend({
+// The ordered-only tokenizer attaches a following bullet to the last
+// numbered child. Let the standard Markdown lexer parse mixed runs.
+const tokenizer=OrderedList.config.markdownTokenizer
+const MixedLists=OrderedList.extend({
+ markdownTokenizer:{...tokenizer,tokenize(src,tokens,lexer){
+  if(/^ *\d+[.)]\s/.test(src)&&/\n[ \t]*[-+*][ \t]+/.test(src))return undefined
+  return tokenizer.tokenize(src,tokens,lexer)
+ }}
+})
+const extensions=[StarterKit.configure({orderedList:false,listItem:false,link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,CellImage,MixedLists,ListItem.extend({content:itemContent}),TaskList,TaskItem.extend({
  content:itemContent,
  addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\] $/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
 }).configure({nested:true}),Markdown.configure({markedOptions:{breaks:true}})]
@@ -512,12 +521,12 @@ function row(parent,r,i){
   const html=event.clipboardData.getData('text/html')
   if(html){
    const clean=htmlPaste(html)
-   if(clean.trim())return editor.commands.insertContent(clean,{contentType:'html'})
+   if(clean.trim())return pasteList(editor,clean,'html')||editor.commands.insertContent(clean,{contentType:'html'})
   }
   const t=text
   if(!t)return false
   const md=markdownTasks(t)
-  return editor.commands.insertContent(md,{contentType:'markdown'})
+  return pasteList(editor,md,'markdown')||editor.commands.insertContent(md,{contentType:'markdown'})
  }},
  onUpdate:({editor})=>{r[rich]=editor.getJSON();r[key]=editor.getText();note.classList.toggle('empty',editor.isEmpty);touch(editor)}})
  note.classList.toggle('empty',editor.isEmpty);editors.push(editor)

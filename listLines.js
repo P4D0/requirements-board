@@ -1,7 +1,7 @@
 import {sinkListItem} from '@tiptap/pm/schema-list'
 import {createChainableState} from '@tiptap/core'
 import {TextSelection} from '@tiptap/pm/state'
-import {Fragment} from '@tiptap/pm/model'
+import {DOMParser,Fragment} from '@tiptap/pm/model'
 
 const isItem=node=>['listItem','taskItem'].includes(node.type.name)
 
@@ -25,6 +25,36 @@ function lineAt($pos){
  let orderedDepth=0
  for(let i=1;i<depth;i++)if($pos.node(i).type.name==='orderedList')orderedDepth++
  return {depth,list,item,index,orderedDepth,start:$pos.before(depth-1)}
+}
+
+// A full pasted list replaces an empty list row at its own depth. Inserting
+// the blocks into its paragraph would leave an extra parent and marker.
+export function pasteList(editor,source,contentType){
+ const {selection,schema,tr}=editor.state
+ const {$from,$to}=selection
+ const line=lineAt($from)
+ if(!line||line.item.childCount!==1||!$from.sameParent($to)||
+    $from.parentOffset!==0||$to.parentOffset!==$to.parent.content.size)return false
+ let parsed
+ if(contentType==='html'){
+  const template=document.createElement('template')
+  template.innerHTML=source
+  parsed=DOMParser.fromSchema(schema).parse(template.content)
+ }else parsed=schema.nodeFromJSON(editor.markdown.parse(source))
+ if(!['orderedList','bulletList','taskList'].includes(parsed.firstChild?.type.name))return false
+ const {list,index,item,start}=line
+ const blocks=parsed.content.content.slice()
+ const indent=(list.attrs.indent||0)+(item.attrs.indent||0)
+ if(indent)for(const [i,block] of blocks.entries()){
+  if('indent' in block.attrs)blocks[i]=block.type.create({...block.attrs,indent:indent+block.attrs.indent},block.content,block.marks)
+ }
+ if(index)blocks.unshift(list.copy(list.content.cutByIndex(0,index)))
+ const end=start+Fragment.fromArray(blocks).size
+ if(index+1<list.childCount)blocks.push(list.copy(list.content.cutByIndex(index+1,list.childCount)))
+ tr.replaceWith(start,start+list.nodeSize,blocks)
+ tr.setSelection(TextSelection.near(tr.doc.resolve(end),-1))
+ editor.view.dispatch(tr.scrollIntoView())
+ return true
 }
 
 function replaceLine(tr,line,keep,blank=false){
