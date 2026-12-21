@@ -116,7 +116,7 @@ function restoreInlineStyles(editor,html,source){
 }
 function formatted(editor,cell){
  const t=cell.text
- const structured=/<(?:ol|ul|li|table|input|pre|h[1-6]|blockquote)\b|role=["']checkbox/i.test(cell.html||'')
+ const structured=/<(?:ol|ul|li|table|input|img|pre|h[1-6]|blockquote)\b|role=["']checkbox/i.test(cell.html||'')
  const styled=/<(?:a|strong|em|b|u|i|s|mark|font|code)\b|style=/i.test(cell.html||'')
  const useHTML=cell.html&&(cell.original||structured||(!mdBlock.test(t)&&!mdInline.test(t)&&(styled||!t.includes('\n'))))
  if(useHTML)editor.commands.setContent(htmlPaste(cell.html),{contentType:'html',emitUpdate:false})

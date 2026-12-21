@@ -19,7 +19,7 @@ const ContinuousLists=Extension.create({
      parent.forEach((child,offset)=>{
       const pos=base+offset
       if(child.type.name==='orderedList'){
-       const key=(child.attrs.indent||0)+'/'+(child.attrs.type||'1')
+       const key=child.attrs.indent||0
        const next=sequences.get(key)??child.attrs.start
        if(child.attrs.start!==next)tr.setNodeAttribute(pos,'start',next)
        sequences.set(key,next+child.childCount)
@@ -117,8 +117,32 @@ export function htmlPaste(html){
 }
 
 // Generate labels per cell without putting numbers into the editable text or SQLite.
-export function headingNumbers({doc}){
+export function listLabels({doc}){
  const counters=[],labels=[]
+ // Structural nesting and extra Tab offsets both contribute to the visible level.
+ // A new parent starts fresh child counters. Tasks don't consume a number.
+ function visit(parent,base,depth,counts){
+  parent.forEach((node,offset,index)=>{
+   const pos=base+offset
+   let level=depth+(node.attrs.indent||0)
+   if(node.type.name==='listItem'||node.type.name==='taskItem'){
+    for(const key of counts.keys())if(key>level)counts.delete(key)
+    if(parent.type.name==='orderedList'){
+     const value=counts.get(level)??(index===0?parent.attrs.start:1)
+     counts.set(level,value+1)
+     labels.push(Decoration.node(pos,pos+node.nodeSize,{
+      'data-cycle':String(level%3),value:String(value)
+     }))
+    }
+    level++
+   }
+   if(!node.isTextblock&&!node.isLeaf){
+    const isolated=['tableCell','tableHeader'].includes(node.type.name)
+    visit(node,pos+1,isolated?0:level,isolated?new Map():counts)
+   }
+  })
+ }
+ visit(doc,0,0,new Map())
  doc.descendants((node,pos,parent,index)=>{
   if(node.type.name!=='heading'||index!==0||parent.type.name!=='listItem')return
   if(doc.resolve(pos).node(-1).type.name!=='orderedList')return

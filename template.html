@@ -41,7 +41,9 @@ p,ol,ul{margin:0}ol,ul{padding-left:24px}ol li::marker{color:var(--blue)}ul[data
 .nameCell{display:grid;grid-template-columns:minmax(0,1fr)}.nameCell .name{align-content:center;min-width:0;padding:8px 12px}
 #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#23304a;color:white;padding:9px 17px;border-radius:8px;z-index:5}
 @media(max-width:850px){.del{opacity:1}.search{width:155px}}
-.tiptap ol ol{list-style-type:lower-alpha}.tiptap ol ol ol{list-style-type:lower-roman}.tiptap ol[type="1"]{list-style-type:decimal}.tiptap ol[type="a"]{list-style-type:lower-alpha}.tiptap ol[type="i"]{list-style-type:lower-roman}
+.tiptap li[data-cycle="0"]{list-style-type:decimal!important}
+.tiptap li[data-cycle="1"]{list-style-type:lower-alpha!important}
+.tiptap li[data-cycle="2"]{list-style-type:lower-roman!important}
 .tiptap table{border-collapse:collapse;min-width:100%}.tiptap td,.tiptap th{border:1px solid #d6dce5;padding:4px;vertical-align:top;min-width:85px}.note{overflow:auto}.tiptap mark{background:#fff7a8}.tiptap a{color:#3956c9;text-decoration:underline}.tiptap p:has(br:only){min-height:1em}
 .grid{grid-template-columns:var(--tracks);min-width:0}
 .head button{border:0;border-radius:0;border-left:1px solid #dfe4ef;background:#eff2f8;justify-content:space-between;min-width:0}
@@ -106,7 +108,15 @@ button:disabled{opacity:.45;cursor:default}
 .tiptap :is(h1,h2,h3,h4,h5,h6){margin:0;font-weight:700}
 .tiptap [data-outline]::before{content:attr(data-outline);margin-right:.4em;color:var(--blue);font-variant-numeric:tabular-nums;user-select:none}
 .tiptap :is(ol,ul)>li:has(> [data-outline]:first-child)::marker{content:''}
-.tiptap li[data-checked]:has(>div>[data-outline]:first-child)>label{align-self:flex-start;margin-top:6px}
+.tiptap ol>li>[data-outline]:first-child{margin-inline-start:-24px}
+.tiptap li[data-checked]:has(>div>h1:first-child)>label{font-size:1.75em}
+.tiptap li[data-checked]:has(>div>h2:first-child)>label{font-size:1.5em}
+.tiptap li[data-checked]:has(>div>h3:first-child)>label{font-size:1.3em}
+.tiptap li[data-checked]:has(>div>h4:first-child)>label{font-size:1.15em}
+.tiptap li[data-checked]:has(>div>:is(h1,h2,h3,h4,h5,h6):first-child)>label{align-items:center;height:calc(var(--line-spacing,2)*1em)}
+.tiptap li[data-checked]:has(>div>:is(h1,h2,h3,h4,h5,h6):first-child)>label input{font-size:inherit;width:max(17px,.95em);height:max(17px,.95em);margin:0}
+.tiptap img[src]{display:block;--offset:min(var(--image-indent,0px),max(0px,100% - 48px));margin-inline-start:var(--offset);max-width:calc(100% - var(--offset));height:auto;cursor:pointer;border-radius:4px}
+.tiptap img.ProseMirror-selectednode{outline:2px solid var(--blue);outline-offset:2px}
 .tiptap h1{font-size:1.75em}
 .tiptap h2{font-size:1.5em}
 .tiptap h3{font-size:1.3em}

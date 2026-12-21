@@ -1,8 +1,9 @@
+import {CellImage,indentImage,insertImage} from './cellImage.js'
 import {selectLevel} from './levelSelection.js'
 import {indentLine,listBoundary} from './listLines.js'
 import {gridSelection} from './selection.js'
 import {richId,readGrid,applyGrid,copyColumn,markdownTasks} from './gridPaste.js'
-import {extras,htmlPaste,headingNumbers} from './rich.js'
+import {extras,htmlPaste,listLabels} from './rich.js'
 import {Editor,wrappingInputRule} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import {ListItem} from '@tiptap/extension-list'
@@ -10,7 +11,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import {Markdown} from '@tiptap/markdown'
 const itemContent='(paragraph | heading) block*'
-const extensions=[StarterKit.configure({listItem:false,link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,ListItem.extend({content:itemContent}),TaskList,TaskItem.extend({
+const extensions=[StarterKit.configure({listItem:false,link:{openOnClick:false,autolink:false},trailingNode:false}),...extras,CellImage,ListItem.extend({content:itemContent}),TaskList,TaskItem.extend({
  content:itemContent,
  addInputRules(){return [wrappingInputRule({find:/^\s*(?:- )?\[([ xX]?)\] $/,type:this.type,getAttributes:m=>({checked:m[1].toLowerCase()==='x'})})]}
 }).configure({nested:true}),Markdown.configure({markedOptions:{breaks:true}})]
@@ -161,7 +162,24 @@ $('list').addEventListener('keydown',e=>{
   if(!e.repeat)rangeAction(e.key.toLowerCase()==='x'?'cut':'copy')
  }
 })
+const picture=document.createElement('button')
+picture.type='button'
+picture.title=picture.ariaLabel='插入图片'
+picture.innerHTML='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>'
+picture.onmousedown=e=>e.preventDefault()
+picture.onclick=()=>{
+ const editor=activeEditor
+ if(!editor)return
+ const picker=document.createElement('input')
+ picker.type='file'
+ picker.accept='image/png,image/jpeg,image/webp,image/gif'
+ picker.onchange=()=>{
+  if(picker.files.length&&!editor.isDestroyed)insertImage(editor,picker.files[0],state,toast)
+ }
+ picker.click()
+}
 function updateFormatBar(editor){
+ picture.disabled=!editor
  const batch=cells.cells.length?selectedEditors():[]
  activeEditor=editor
  const style=editor?.getAttributes('textStyle')
@@ -232,7 +250,7 @@ for(const value of spacingValues){
  }
  spacingMenu.append(button)
 }
-formatBar.querySelector('[data-format=clear]').before(spacing,spacingMenu)
+formatBar.querySelector('[data-format=clear]').before(picture,spacing,spacingMenu)
 updateFormatBar(null)
 function syncFormatBar({editor}){
  if(editor.isFocused)updateFormatBar(editor)
@@ -471,12 +489,12 @@ function row(parent,r,i){
  onTransaction:syncFormatBar,
  onBlur:({editor})=>{if(activeEditor===editor)updateFormatBar(null)},
  enableInputRules:!isName,enablePasteRules:!isName,
- editorProps:{decorations:headingNumbers,handleKeyDown(view,event){
+ editorProps:{decorations:listLabels,handleKeyDown(view,event){
   if(selectLevel(view,event))return true
   if(['Backspace','Delete','Enter',' '].includes(event.key)&&listBoundary(editor,event,()=>{lastInput=null}))return true
   if(event.key!=='Tab'||event.ctrlKey||event.metaKey||event.altKey)return false
   event.preventDefault()
-  if(!event.isComposing)indentLine(editor,event.shiftKey)
+  if(!event.isComposing&&!indentImage(view,event.shiftKey))indentLine(editor,event.shiftKey)
   return true
  },handlePaste(view,event){
   setTimeout(()=>{lastInput=null},0)
@@ -523,6 +541,15 @@ $('list').addEventListener('paste',event=>{
  if(!cell||!event.clipboardData)return
  if(cells.cells.length){event.preventDefault();event.stopPropagation()}
  if(cell.tagName==='TIME'&&cells.cells.length<2){toast('自动时间列只读');return}
+ const file=Array.from(event.clipboardData.files).find(f=>f.type.startsWith('image/'))
+ if(file&&!event.clipboardData.getData('text/html').includes('<table')){
+  event.preventDefault();event.stopPropagation()
+  const ed=editors.find(e=>cell.contains(e.view.dom))
+  if(!ed||cells.cells.length>1){toast('请先点击一个文字格再粘贴图片');return}
+  cells.clear()
+  insertImage(ed,file,state,toast)
+  return
+ }
  const start=[...cell.parentElement.children].indexOf(cell)-1
  const mode=$('pasteMode').value
  if(mode==='auto'&&event.target.closest('.tiptap table'))return
