@@ -15,6 +15,12 @@ const itemContent='(paragraph | heading) block*'
 // numbered child. Let the standard Markdown lexer parse mixed runs.
 const tokenizer=OrderedList.config.markdownTokenizer
 const MixedLists=OrderedList.extend({
+ addInputRules(){
+  // Tiptap also passes Enter as a newline to whitespace-based input rules.
+  const rules=this.parent()
+  for(const rule of rules)rule.find=/^(\d+)\. $/
+  return rules
+ },
  markdownTokenizer:{...tokenizer,tokenize(src,tokens,lexer){
   if(/^ *\d+[.)]\s/.test(src)&&/\n[ \t]*[-+*][ \t]+/.test(src))return undefined
   return tokenizer.tokenize(src,tokens,lexer)
@@ -359,8 +365,27 @@ async function switchBoard(id){
 }
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
 boardSelect.onchange=()=>switchBoard(Number(boardSelect.value))
+function boardBusy(value){
+ $('deleteBoard').disabled=$('boardSubmit').disabled=$('boardCancel').disabled=value
+}
+$('deleteBoard').onclick=async ()=>{
+ if(busy||dirty){$('boardError').textContent='请先等待保存完成或重试保存';return}
+ const last=boardSelect.options.length===1?'删除后将自动新建一张空白表。':''
+ if(!confirm('确定删除「'+boardName+'」及其中的 '+state.rows.length+' 条记录吗？此操作无法撤销。'+last))return
+ boardBusy(true)
+ try{
+  const response=await fetch('/boards/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({id:boardId,name:boardName,version})})
+  if([404,409].includes(response.status)){$('boardError').textContent='表格已变更或已删除，请刷新后查看';return}
+  if(!response.ok)throw Error()
+  const {id}=await response.json()
+  location.replace(id===1?'/':'/board/'+id)
+ }catch{$('boardError').textContent='无法确认删除结果，请刷新查看'}
+ finally{boardBusy(false)}
+}
 function editBoard(rename){
- $('boardHeading').textContent=rename?'重命名表格':'新建表格'
+ $('deleteBoard').hidden=!rename
+ $('boardHeading').textContent=rename?'管理表格':'新建表格'
  $('boardSubmit').textContent=rename?'保存':'创建'
  $('boardName').value=rename?boardName:''
  $('boardError').textContent=''
@@ -370,7 +395,7 @@ function editBoard(rename){
   event.preventDefault()
   const name=$('boardName').value.trim()
   if(!name){$('boardError').textContent='请输入表格名称';return}
-  $('boardSubmit').disabled=$('boardCancel').disabled=true
+  boardBusy(true)
   try{
    const response=await fetch('/boards',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(rename?{id:boardId,name}:{name})})
@@ -387,7 +412,7 @@ function editBoard(rename){
     await switchBoard(result.id)
    }
   }catch{$('boardError').textContent='表格未保存，请重试'}
-  finally{$('boardSubmit').disabled=$('boardCancel').disabled=false}
+  finally{boardBusy(false)}
  }
 }
 boardDialog.oncancel=e=>{if($('boardSubmit').disabled)e.preventDefault()}
@@ -425,6 +450,10 @@ async function start(){
  document.querySelector('main').inert=true
  try{
   const r=await fetch(stateUrl,{cache:'no-store'})
+  if(r.status===404){
+   const {first}=await r.json()
+   if(first&&first!==boardId){location.replace(first===1?'/':'/board/'+first);return}
+  }
   if(!r.ok)throw Error()
   const data=await r.json()
   ;({state,version}=data)

@@ -86,7 +86,43 @@ const Layout=Extension.create({
   }}]
  }
 })
-export const extras=[Layout,ContinuousLists,TextStyleKit,TableKit,Highlight.configure({multicolor:true}),TextAlign.configure({types:['paragraph','heading']})]
+// Normalize only a completed time at the caret. Some input methods also
+// insert an ASCII colon before the hour, e.g. 周四早:9：00.
+function fixClock(state){
+ const {$from,empty}=state.selection
+ if(!empty||!$from.parent.isTextblock)return null
+ const offset=$from.parentOffset
+ const left=$from.parent.textBetween(Math.max(0,offset-12),offset,'','\uFFFC')
+ const match=/(?<!\d)(?:(?:早上?|上午|中午|下午|晚上?|凌晨|傍晚)(:))?([01]?\d|2[0-3])：[0-5]\d$/.exec(left)
+ if(!match||/^\d/.test($from.nodeAfter?.text||''))return null
+ const colon=$from.pos-3
+ const marks=state.doc.resolve(colon).nodeAfter.marks
+ const tr=state.tr.replaceWith(colon,colon+1,state.schema.text(':',marks))
+ if(match[1])tr.delete(colon-match[2].length-1,colon-match[2].length)
+ return tr
+}
+const ClockInput=Extension.create({
+ name:'clockInput',
+ addProseMirrorPlugins(){
+  const editor=this.editor
+  return [new Plugin({
+   appendTransaction(transactions,previous,state){
+    if(!transactions.some(t=>t.docChanged&&!t.getMeta('paste'))||editor.view.composing)return null
+    return fixClock(state)
+   },
+   props:{handleDOMEvents:{compositionend(view){
+    setTimeout(()=>{
+     if(view.isDestroyed||view.composing)return
+     const tr=fixClock(view.state)
+     if(tr)view.dispatch(tr)
+    },0)
+    return false
+   }}}
+  })]
+ }
+})
+
+export const extras=[ClockInput,Layout,ContinuousLists,TextStyleKit,TableKit,Highlight.configure({multicolor:true}),TextAlign.configure({types:['paragraph','heading']})]
 export function htmlPaste(html){
  const template=document.createElement('template')
  template.innerHTML=html

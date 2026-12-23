@@ -30,7 +30,6 @@ def write(c,s,version):
         [(i,r['name'],r['p'],r['s'],r['note'],json.dumps(r.get('rich'),ensure_ascii=False),r['created'],r['updated']) for i,r in enumerate(s['rows'])])
     c.execute('REPLACE INTO settings VALUES(1,?,?,?)',(version,s['group'],s['reverse']))
 def read(c):
-    c.execute('BEGIN')
     v,g,r=c.execute('SELECT version,grouping,reverse FROM settings').fetchone()
     rows=[dict(name=n,p=p,s=s,note=t,rich=json.loads(j),created=a,updated=b) for _,n,p,s,t,j,a,b in c.execute('SELECT * FROM requirements ORDER BY pos')]
     for pos,values in c.execute('SELECT * FROM cell_data'):
@@ -56,15 +55,35 @@ def board_id(path):
     return int(match[1]) if match else None
 
 def board_state(c,bid):
+    c.execute('BEGIN')
+    row=c.execute('SELECT version,content FROM boards WHERE id=? AND name IS NOT NULL',(bid,)).fetchone()
+    if not row:return None
     if bid==1:
         result=read(c)
     else:
-        c.execute('BEGIN')
-        row=c.execute('SELECT version,content FROM boards WHERE id=?',(bid,)).fetchone()
-        if not row:return None
         result=dict(version=row[0],state=json.loads(row[1]))
-    result['boards']=[dict(id=i,name=n) for i,n in c.execute('SELECT id,name FROM boards ORDER BY id')]
+    result['boards']=[dict(id=i,name=n) for i,n in c.execute('SELECT id,name FROM boards WHERE name IS NOT NULL ORDER BY id')]
     return result
+
+def create_board(c,name):
+    first=dict(id='c_'+str(uuid.uuid4()),title='名称',type='text')
+    empty=dict(group='',reverse=False,lineSpacing=2,rows=[],columns=[first])
+    return c.execute('INSERT INTO boards(name,version,content) VALUES(?,0,?)',(name,encode(empty).decode())).lastrowid
+
+def delete_board(c,body):
+    target=body['id']
+    if type(target)!=int or not 0<target<10**15 or type(body['version'])!=int:return 400,{}
+    c.execute('BEGIN IMMEDIATE')
+    row=c.execute('SELECT name,version FROM boards WHERE id=? AND name IS NOT NULL',(target,)).fetchone()
+    if not row:return 404,{}
+    version=c.execute('SELECT version FROM settings').fetchone()[0] if target==1 else row[1]
+    if row[0]!=body['name'] or version!=body['version']:return 409,{}
+    # Reserve the id so stale tabs and bookmarks cannot modify a future board.
+    c.execute('UPDATE boards SET name=NULL,content=NULL WHERE id=?',(target,))
+    if target==1:
+        write(c,dict(rows=[],columns=[],group='',reverse=False,lineSpacing=2),version+1)
+    next_id=c.execute('SELECT min(id) FROM boards WHERE name IS NOT NULL').fetchone()[0]
+    return 200,dict(id=next_id or create_board(c,'空白表格'))
 
 def backup(c):
     dest=data/(str(datetime.date.today())+'.sqlite3')
@@ -93,11 +112,13 @@ class Handler(BaseHTTPRequestHandler):
         bid=board_id(self.path)
         if bid:
             with connect() as c:result=board_state(c,bid)
-            return self.reply(200,result) if result else self.reply(404,{})
+            if result:return self.reply(200,result)
+            with connect() as c:first=c.execute('SELECT min(id) FROM boards WHERE name IS NOT NULL').fetchone()[0]
+            return self.reply(404,dict(first=first))
         self.reply(404,{})
     def do_POST(self):
         bid=board_id(self.path)
-        if not bid and self.path not in ('/boards','/theme'):return self.reply(404,{})
+        if not bid and self.path not in ('/boards','/theme','/boards/delete'):return self.reply(404,{})
         if self.headers.get('Host')!=origin[7:] or self.headers.get('Origin')!=origin or self.headers.get_content_type()!='application/json':return self.reply(403,{})
         try:
             size=int(self.headers['Content-Length'])
@@ -108,6 +129,9 @@ class Handler(BaseHTTPRequestHandler):
                 if theme not in ('system','light','dark'):return self.reply(400,{})
                 with connect() as c:c.execute('REPLACE INTO appearance VALUES(1,?)',(theme,))
                 return self.reply(200,dict(theme=theme))
+            if self.path=='/boards/delete':
+                with connect() as c:status,result=delete_board(c,body)
+                return self.reply(status,result)
             if self.path=='/boards':
                 name=body.get('name')
                 if not isinstance(name,str) or not 1<=len(name.strip())<=40:return self.reply(400,{})
@@ -117,11 +141,9 @@ class Handler(BaseHTTPRequestHandler):
                         if 'id' in body:
                             target=body['id']
                             if type(target)!=int or not 0<target<10**15:return self.reply(400,{})
-                            if not c.execute('UPDATE boards SET name=? WHERE id=?',(name,target)).rowcount:return self.reply(404,{})
+                            if not c.execute('UPDATE boards SET name=? WHERE id=? AND name IS NOT NULL',(name,target)).rowcount:return self.reply(404,{})
                         else:
-                            first=dict(id='c_'+str(uuid.uuid4()),title='名称',type='text')
-                            empty=dict(group='',reverse=False,lineSpacing=2,rows=[],columns=[first])
-                            target=c.execute('INSERT INTO boards(name,version,content) VALUES(?,0,?)',(name,encode(empty).decode())).lastrowid
+                            target=create_board(c,name)
                 except sqlite3.IntegrityError:return self.reply(409,{})
                 return self.reply(200,dict(id=target,name=name))
             s=body['state']
@@ -131,13 +153,14 @@ class Handler(BaseHTTPRequestHandler):
             with connect() as c:
                 c.execute('BEGIN IMMEDIATE')
                 if bid==1:
+                    if not c.execute('SELECT 1 FROM boards WHERE id=1 AND name IS NOT NULL').fetchone():return self.reply(409,{})
                     v=c.execute('SELECT version FROM settings').fetchone()[0]
                     if v!=body['version']:return self.reply(409,{})
                     write(c,s,v+1)
                 else:
                     v=body['version']
                     if type(v)!=int or not 0<=v<10**15:return self.reply(400,{})
-                    if not c.execute('UPDATE boards SET version=version+1,content=? WHERE id=? AND version=?',
+                    if not c.execute('UPDATE boards SET version=version+1,content=? WHERE id=? AND name IS NOT NULL AND version=?',
                                      (encode(s).decode(),bid,v)).rowcount:return self.reply(409,{})
             try:
                 with connect() as c:backup(c)
